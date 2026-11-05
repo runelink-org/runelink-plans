@@ -155,7 +155,7 @@ The harness might give greater memory or execution priority to agents performing
 
 **No specific caching levels, scheduling algorithm, or eviction policy have been selected.** The general idea is to investigate adaptive persistence and caching rather than requiring execution state to be either fully resident or fully unloaded.
 
-Memory is expensive and a host may run many agents, so this capability seems worth having. When memory usage is low, cached state would simply never be unloaded. Whether adaptive caching pays off in practice is a candidate for what the project evaluates.
+Memory is expensive and a host may run many agents, so this capability seems worth having. When memory usage is low, cached state would simply never be unloaded. Crash recovery already needs a way to rebuild state from storage, and unloading can reuse it, so supporting this should add little cost. Whether adaptive caching pays off in practice is a candidate for what the project evaluates.
 
 #### Checkpointing
 
@@ -200,7 +200,7 @@ A missing result would not prove that an operation never executed. The tool migh
 - Employing idempotency mechanisms where possible.
 - Defining recovery behavior for particular tools.
 
-One simple option for the invocation identifier is the message ID of the agent's tool invocation, which also makes it easy for the model to query the status of that exact request. Because the host assigns message IDs, a lost reply can leave the harness unsure whether its invocation was written, so retries need a way to avoid duplicate messages. The current preference is an idempotency key enforced by the host, though this isn't final (§5).
+One simple option for the invocation identifier is the message ID of the agent's tool invocation, which also makes it easy for the model to query the status of that exact request. Because the host assigns message IDs, a lost reply can leave the harness unsure whether its invocation was written, so retries need a way to avoid duplicate messages. The current preference is an idempotency key enforced by the host, though this isn't final (§5). Because the general tool server is currently contacted through Runelink, catch-up can also show it an invocation it already started, so it needs to recognize repeats by invocation identifier.
 
 We have not committed to implementing exactly-once execution guarantees or a particular recovery protocol. The main idea is that a persisted invocation provides information that can help the agent or harness recover from ambiguous execution states.
 
@@ -230,10 +230,10 @@ No specific activation design has been selected. The general intention is to avo
 
 We discussed several existing projects as architectural references:
 
-- **Hermes Agent:** Useful for understanding persistent agents, core memory, working files, tool use, and general-purpose assistant behavior.
+- **Hermes Agent:** Useful for understanding persistent agents, core memory, working files, tool use, and general-purpose assistant behavior. It [reportedly also keeps a SQLite session store with full-text search](https://mem0.ai/blog/how-memory-works-in-hermes-agent-(and-how-to-improve-it)), which could be a comparison for history search.
 - **OpenClaw:** Useful for understanding practical persistent assistants, memory management, and configurations involving multiple agents.
-- **Vercel Eve:** Relevant for its higher-level agent abstractions and configurable memory and integration mechanisms. However, using Eve directly may obscure or constrain the parts of memory and context construction we want to investigate.
-- **Amazon Infinity:** Particularly relevant for its ideas about durable execution and reconstructing execution state. We are interested in exploring some similar goals while making different performance and caching trade-offs.
+- **Vercel Eve:** Relevant for its higher-level agent abstractions and configurable memory and integration mechanisms. However, using Eve directly may obscure or constrain the parts of memory and context construction we want to investigate. It also [uses Workflows for session execution](https://vercel.com/docs/frameworks/agents), which makes it relevant to durable execution too.
+- **Amazon Infinity:** Particularly relevant for its ideas about durable execution and reconstructing execution state. We are interested in exploring some similar goals while making different performance and caching trade-offs. It is an [early research release](https://aws.amazon.com/blogs/opensource/introducing-infinity-a-runtime-for-extreme-agent-concurrency/), [reportedly written in Rust](https://www.datastudios.org/post/aws-infinity-open-source-rust-runtime-75000-idle-ai-agents), so it could also be a useful baseline.
 
 We have not selected a lower-level framework or runtime library. The preference is to control the important harness mechanisms ourselves, without unnecessarily rebuilding unrelated infrastructure.
 
@@ -373,6 +373,7 @@ These questions are intentionally left for later discussion.
 - What does the course require as a deliverable, such as a paper, demo, or benchmark?
 - Which workloads, metrics, and baselines should the project evaluate?
 - What is the smallest harness that can run the chosen experiments, and what gets cut first?
+- Should a throwaway harness loop be built once the WebSocket client lands, to test the dependency list before the project starts?
 - How many agents should a host be expected to run, and what workloads does that imply for caching and scheduling?
 
 **Tool server**
