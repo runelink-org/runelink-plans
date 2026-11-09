@@ -33,9 +33,9 @@ The current preferred default is to have three separate processes:
 
 1. **Agent harness:** Responsible for inference, context construction, execution management, and native tools.
 2. **Runelink host:** Responsible for persistent storage, messaging, and potentially specialized memory capabilities.
-3. **Tool server:** Responsible for additional tools such as Bash and other execution environments.
+3. **Tool servers:** Responsible for additional tools such as Bash and other execution environments, as well as adapters for existing MCP servers (§1.12).
 
-These are the three top-level entities, and each may have its own supporting processes. For example, storage backends such as Postgres, S3, Redis or Valkey, vector or full-text search databases, and log storage all belong to the Runelink host.
+These are the three top-level kinds of entities, and each may have its own supporting processes. For example, storage backends such as Postgres, S3, Redis or Valkey, vector or full-text search databases, and log storage all belong to the Runelink host.
 
 These would normally be co-located and started together as one application, so users wouldn't have to manage them individually. Keeping them as separate processes would also allow them to be deployed independently later.
 
@@ -43,7 +43,7 @@ The harness and Runelink host would remain separate processes even when running 
 
 Other Runelink hosts, such as those hosting collaborative projects or other agents, could be entirely separate.
 
-This model has three types of Runelink users. The harness manages an admin user for itself and one user per agent, some temporary for subagents and others for persistent agents, while the tool server has its own user with less access than the harness. Whether different agents share a tool server or get their own is still to be discussed. We assume agents work in good faith, so permissions exist to prevent accidental breakage by less capable or confused agents rather than to contain malicious ones.
+This model has three types of Runelink users. The harness manages an admin user for itself and one user per agent, some temporary for subagents and others for persistent agents, while each tool server implementation has its own responder user with less access than the harness (§1.12). Tool server hosting is configurable, including whether agents share an environment. We assume agents work in good faith, so permissions exist to prevent accidental breakage by less capable or confused agents rather than to contain malicious ones.
 
 ### 1.4. Persistent Agents Versus Executions
 
@@ -186,6 +186,8 @@ We discussed using Runelink messages to record tool invocations. Runelink messag
 
 This resembles a write-ahead log. One benefit is that after a crash, the harness could discover that a tool had been invoked even if its result was never recorded.
 
+For external tools, the invocation appears in both the execution channel and the tool channel (§1.12). Writing them one after the other on every tool call would be wasteful, so they could be sent as one atomic batched write under a single shared idempotency key. This would be a new primitive ([#93](https://github.com/runelink-org/runelink/issues/93)) in Runelink core, or only in the fork if it doesn't belong in core, and relates to the batching question in [#17](https://github.com/runelink-org/runelink/issues/17). The final result is copied into the execution channel only after the tool channel settles, as a separate write with its own idempotency key.
+
 #### Acknowledgments
 
 For the semester project, we discussed keeping tool acknowledgments simple. Runelink's planned read-receipt system might be usable to indicate that a tool server received or accepted an invocation, and a rejection could be reported explicitly through a response. Whether read receipts alone will be sufficient, or whether stronger acknowledgment semantics are necessary, has not been determined. We also want to explore other presence primitives, such as the planned typing indicators, which may already involve a periodic ping.
@@ -200,20 +202,101 @@ A missing result would not prove that an operation never executed. The tool migh
 - Employing idempotency mechanisms where possible.
 - Defining recovery behavior for particular tools.
 
-One simple option for the invocation identifier is the message ID of the agent's tool invocation, which also makes it easy for the model to query the status of that exact request. Because the host assigns message IDs, a lost reply can leave the harness unsure whether its invocation was written, so retries need a way to avoid duplicate messages. The current preference is an idempotency key enforced by the host, though this isn't final (§5). Because the general tool server is currently contacted through Runelink, catch-up can also show it an invocation it already started, so it needs to recognize repeats by invocation identifier.
+The invocation identifier must stay the same across retries, since the model and the execution channel refer to the tool call as a whole rather than to any single attempt. Options include the shared idempotency key or the message ID of the first tool-channel request, which also makes it easy for the model to query the status of that exact request. Because the host assigns message IDs, a lost reply can leave the harness unsure whether its invocation was written, so retries need a way to avoid duplicate messages. Idempotent message sending, with keys provided by the sender and enforced by the host, is a requirement (§5). Because tool servers are contacted through Runelink, catch-up can also show one an invocation it already started, so it needs to recognize repeats by invocation identifier.
 
 We have not committed to implementing exactly-once execution guarantees or a particular recovery protocol. The main idea is that a persisted invocation provides information that can help the agent or harness recover from ambiguous execution states.
 
-### 1.12. Native and External Tools
+### 1.12. Tools and Tool Servers
 
 We discussed having two implementation categories of tools:
 
-- **Native tools** would be implemented directly in the harness and primarily provide access to Runelink.
-- **External tools** would be handled by a separate tool server, such as tools for Bash and other execution environments.
+- **Native tools** would be implemented directly in the harness, without a separate process, and primarily provide access to Runelink.
+- **External tools** would be handled by tool servers, such as tools for Bash and other execution environments.
 
-Both would appear to the model through the normal tool-calling interface, so the implementation distinction would not require the model to learn a different invocation mechanism. The system prompt could explain that native Runelink tools remain available independently of the external tool server. The current plan is for the harness to contact the general tool server through Runelink, though this may change.
+Both would appear to the model through the normal tool-calling interface, so the implementation distinction would not require the model to learn a different invocation mechanism. The system prompt could explain that native Runelink tools remain available independently of the tool servers.
 
-This would allow the agent to continue communicating and accessing persistent information even if the external tool server became unavailable. Native Runelink tools would still depend on the Runelink host itself being reachable.
+The harness contacts tool servers only by sending and receiving Runelink messages. It doesn't manage tool server processes, execution environments, or MCP connections; tool server implementations are responsible for receiving requests, executing them, and responding. The general direction is to keep the harness independent of tool execution and hosting.
+
+This would allow the agent to continue communicating and accessing persistent information even if a tool server became unavailable. Native Runelink tools would still depend on the Runelink host itself being reachable.
+
+#### Execution and tool channels
+
+- A **tool server** is a conceptual tool server that agents reach through **tool channels**. Each agent has one tool channel per tool server it uses, located in the agent's own server in a category the agent can read but not write. The implementation currently responding in a tool channel is its **responder**.
+- The tool server treats each tool channel as communication with a different agent, so the channel identifies the calling agent without any extra fields. This matters because agents may be configured with different tool servers.
+- Each execution has an **execution channel** containing the sequence the model sees: model messages, tool calls, and results, for native and external tools alike. It is for the model and harness only, so tool servers can't read content they don't need, following the principle of least privilege.
+- The tool channel contains the actual communication with the tool server: discovery, invocations, results, status requests, and potentially management actions such as restarts. Each agent's invocation history with each tool server can be inspected independently.
+- Retries happen entirely in the tool channel, including resending after a lost reply, status checks, and re-execution during recovery. The execution channel always shows one clean history with a single request and a single final result per tool call.
+- All communication uses ordinary Runelink text messages containing JSON, with metadata (§5) indicating message types, schemas, or validation requirements.
+
+#### Direct tool servers and MCP adapters
+
+Two kinds of tool server implementations are envisioned:
+
+- **Direct tool servers** implement tools themselves, communicating through Runelink without translating into MCP. Initially, this would primarily provide Bash and filesystem operations.
+- **MCP adapters** connect existing MCP servers, such as GitHub integrations, to Runelink. A single adapter process could manage several MCP connections, each exposed as its own tool server, and would likely run as one shared process on the same machine. The adapter translates MCP discovery information into the common tool interface.
+
+The harness doesn't distinguish between these implementations when issuing ordinary tool calls.
+
+#### Responder identity
+
+- Each tool channel names its expected responder user in channel metadata. The exact metadata format is deferred.
+- Only the harness admin and the responder have write permissions in the tool channel.
+- Responder users are specific to the implementation or adapter, potentially with descriptive name prefixes for debugging. The channel identifies the agent and tool server, while the user identifies the implementation currently responding for that tool server.
+- The harness reads this configuration at startup and monitors the responder's messages, read receipts, typing indicators, and other relevant signals.
+- Changing a responder requires shutting everything down first. This is a hard reset, not a live migration.
+
+#### Status
+
+A unified status request should work across implementations, with support for implementation-specific arguments and diagnostics, to help with debugging and recovery after crashes. The harness sends a standardized request without needing to know how the responder obtains the information. An MCP adapter would answer by consulting the underlying MCP server where possible, while direct tool servers implement their own status handling. Read receipts and typing indicators may also help communicate acceptance, processing, and liveness. Exact acknowledgment, recovery, and status semantics remain undecided.
+
+A status request through the tool channel needs a live responder to answer it, so it can't detect a responder that is down. Eventually, health checks might use a separate channel and a separate mechanism, possibly with per-responder configuration naming commands or endpoints for these checks (§2.9). Initially, the harness can simply use a timeout: once it is reached, the harness records a tool call timeout failure in the agent's execution channel.
+
+#### Persistence rules
+
+Native tool calls executed by the harness are also recorded in the execution channel. Each kind of operation has its own persistence rules:
+
+- **Reads** can be persisted at the same time their result is sent to the model. A crash or persistence failure doesn't matter because the read can simply be redone. A rerun may return different data, which is fine because nothing persisted depended on the earlier result; only the inference spent on it is lost.
+- **Mutations**, native or external, are persisted before they execute, like a write-ahead log (§1.11).
+- **Results** of native mutations can be sent to the model while they are being persisted, since sending a result isn't a mutation. The next model message is still blocked until the previous result is persisted, unless it is read-only and can be processed safely while waiting.
+- **Native mutations** are themselves Runelink writes, so the host is both the log and the target. If the mutation's idempotency key derives from the invocation, the write-ahead record and the mutation can be one atomic batch, giving native mutations exactly-once behavior that external tools can't get.
+
+Tool servers could declare, per operation, whether it is **read-only** (safe to persist in parallel with execution) and whether it is **idempotent** (safe to retry blindly during recovery). These are separate properties: an idempotent mutation still needs write-ahead, because after a replay the model might never reissue the call, leaving a side effect the history doesn't record. These declarations would fit naturally into the discovery format. MCP has similar tool annotations (`readOnlyHint`, `idempotentHint`, `destructiveHint`), and custom mapping of an MCP server's tools to this information can come later. Initially, the adapter would treat every tool as a mutation that isn't safe to retry, since even a read might be expensive depending on the MCP server.
+
+The initial implementation can be simpler and persist everything before execution, adding the parallel paths later.
+
+#### Actor-based implementation
+
+Because each component has its own persistence rules, the harness and our tool servers should use the actor pattern internally. Each resource or channel of communication would be an actor whose explicit state machine holds its persistence rules. This matches the actor pattern work in core ([#17](https://github.com/runelink-org/runelink/issues/17)), and an actor's state is the natural unit for adaptive caching (§1.9): unloading an idle execution means stopping its actor, and rebuilding it uses the same path as crash recovery.
+
+Whether each in-flight invocation is its own state machine, inside or alongside its tool channel's actor, is open. This is an implementation choice, not a protocol requirement; third-party tool servers only need to follow the message conventions.
+
+#### Hosting and environments
+
+The hosting model should be configurable and independent of the harness. Possible approaches include:
+
+- **Shared environment:** multiple agents access one execution environment.
+- **Per-agent environment:** each persistent agent receives a separate environment.
+- **Real execution environments:** host OS users, containers, VMs, or dedicated machines.
+- **Simulated environments:** something like the Just Bash project, providing limited shell and filesystem functionality.
+- **Persistent or temporary environments:** filesystems might survive between sessions, potentially using storage such as S3, or be discarded after use.
+
+Initial implementation targets:
+
+1. A single shared environment with real Bash access, running in a separate process on the same machine. Initially, there will likely be only one agent.
+2. Support for separate virtualized environments per persistent agent, with subagents sharing their parent's environment by default.
+3. A simple option to give a subagent a fresh isolated environment, potentially populated with selected files.
+
+These are initial targets rather than a complete environment-management system, and the hosting approaches need not require separate tool server codebases.
+
+Subagents might be treated as normal agents, just configured appropriately for their role, such as being temporary or sharing their parent's environment. The aim is a clean API for all agents, with enough configuration to make subagents work well rather than special cases for them. The only explicit mentions of subagents might be in the default configs applied with the API/tool agents have for spinning up new agents (which they would use for creating subagents). (There might just be a named preset for subagents.)
+
+#### Subagents and environment awareness
+
+- Environment access doesn't necessarily correspond one-to-one with agent identities. Coding subagents generally inherit their parent's environment so they can work on the same files, while other subagents might receive isolated environments containing only necessary data.
+- The parent should eventually be able to request environment options when creating subagents.
+- Persistent agents can remember information about their environments using ordinary Runelink memory, so environment configuration doesn't need to be injected into every system prompt. Subagents without persistent memory can have relevant configuration passed along by their parents.
+- Agents should be able to inspect their environments on demand, including through status requests. A small native tool could expose where tools originate and their relevant configuration, helping agents locate the appropriate tool server.
+- Agent memories about environments may become outdated, so agents should be able to discover and correct those assumptions.
 
 ### 1.13. Agent Activation
 
@@ -321,7 +404,7 @@ The broader goal is to give agents enough independence and flexible communicatio
 
 A possible additional component is an independent management interface for the external tool server. This might be implemented as a small Runelink bot that exposes diagnostic or administrative commands. For example, an agent could interact with the bot through ordinary Runelink messages or slash commands to check whether its main tool server is running. The bot could use a separate, minimal mechanism to inspect the tool server without depending on that server's normal tools.
 
-Initially, such a service might only expose read-only information. Later, it could potentially provide more complete management functionality. This could be useful when the tool server runs on another machine or becomes unavailable. However, this is a secondary benefit of separating Runelink's native functionality from external tools, not a central design goal.
+Initially, such a service might only expose read-only information. Later, it could potentially provide more complete management functionality. This could be useful when the tool server runs on another machine or becomes unavailable. Because status requests through a tool channel (§1.12) need a live responder to answer them, such a bot or a separate health check channel could also help detect a responder that is down. More advanced management, supervision, and restart functionality would extend this. However, this is a secondary benefit of separating Runelink's native functionality from external tools, not a central design goal.
 
 ### 2.10. Agents Modifying Their Own Runelink Hosts
 
@@ -348,6 +431,7 @@ Several distinctions from the discussion are particularly important to preserve:
 - **Memory versus execution state:** Long-term knowledge and information needed to resume a computation are different kinds of persistence, even if both use Runelink.
 - **Runelink versus harness:** Runelink provides storage, communication, and extensibility. The harness provides intelligence, context construction, and execution management.
 - **Native versus external tools:** Both use the same model-facing tool interface, but their implementations and dependencies differ.
+- **Execution channel versus tool channel:** The execution channel is the model's clean history, while the tool channel holds the actual communication with a tool server, including retries and status checks.
 - **Application integrations versus memory capabilities:** External application information should generally enter through Runelink, while the agent's own memory system may use specialized capabilities implemented by its Runelink host.
 - **Durability versus performance:** The goal is to explore approaches that improve recovery and persistence without requiring unnecessarily expensive reconstruction of execution state.
 - **Agent independence versus collaboration:** Agents may control their own resources while participating in shared environments under ordinary Runelink permissions.
@@ -378,13 +462,20 @@ These questions are intentionally left for later discussion.
 
 **Tool server**
 
-- Should different agents share a tool server or get their own?
-- Should the harness keep contacting the general tool server through Runelink, or call it directly?
-- How should the tool server recover its running state after a restart, for example by posting an "accepted" reply before running a tool?
-- What is a natural way to track tool invocation state, such as read receipts or presence primitives like typing indicators?
+- How does the harness initially retrieve available tools and their schemas, and how is this information published or requested through Runelink?
+- What are the minimal common message structures for discovery, invocations, results, and status requests?
+- How do read receipts, status messages, and presence primitives like typing indicators distinguish received, running, failed, and completed operations, and are read receipts alone sufficient?
+- How are outstanding invocations handled after restarts, and how should a tool server recover its running state, for example by posting an "accepted" reply before running a tool?
+- Which ID identifies an invocation across retries: the shared idempotency key or the first tool-channel request's message ID?
+- How is the first direct tool server launched, configured, and connected to its channel?
+- Which host OS user and filesystem permissions does the shared Bash environment receive?
+- How does a tool server learn which environment a tool channel uses, for example that a subagent's channel shares its parent's environment?
+- How should timeouts and separate health checks for responders that are down work, including the timeout length and what happens to a call that completes after timing out?
+- Later details: exact status fields, diagnostics, and management commands; whether environments use Docker, VMs, simulated filesystems, or other infrastructure; how environments are provisioned, persisted, resumed, cleaned up, and populated with selected files; whether shared and per-agent environments use one configurable implementation; concurrency for agents sharing an environment; and dynamic tool discovery updates.
 
 **Agent users**
 
+- How should subagents get their servers and tool channels? A subagent could share its parent's server and channels, or get its own temporary server with access to the parent's. The second option might need less special casing, since a subagent would be the same as any other agent, just temporary and configured to share some resources with its parent.
 - How should temporary subagent users be named, given that deleted names are permanently reserved?
 - Should temporary users be deleted or deactivated, given that deleting a user may remove the author from their messages?
 
@@ -399,7 +490,8 @@ These questions are intentionally left for later discussion.
 
 - Should catch-up build on the update sequencing planned with the actor pattern work ([#17](https://github.com/runelink-org/runelink/issues/17)), or can append-only event streams use a simpler position shared with read receipts?
 - When do server-side extension points need to land, given that vector search might start in the harness?
-- How should the metadata system work, including whether a channel can have default metadata that is merged beneath each message's own metadata?
+- How should the metadata system work, including whether a channel can have default metadata that is merged beneath each message's own metadata? Channel metadata, which tool channels need to name their responder, is part of [#84](https://github.com/runelink-org/runelink/issues/84).
+- Should Runelink core or only the fork provide an atomic batched write across channels under one idempotency key ([#93](https://github.com/runelink-org/runelink/issues/93)), and how does that interact with idempotency keys in [#85](https://github.com/runelink-org/runelink/issues/85)?
 
 ## 4. Overall Direction
 
