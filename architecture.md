@@ -18,6 +18,7 @@ Runelink is an extensible, encompassing federated network. Aim for XMPP's techni
 - **Home host:** the single host on which a user's account exists. Users are identified by a `UserRef` of name and host.
 - **Owning host:** the host that is authoritative for a resource. It may also be named for the resource, such as the **channel host** or **voice channel host**. A server channel's owning host is the host of its server. A DM channel is owned by a single host ([#24](https://github.com/runelink-org/runelink/issues/24)).
 - **Peer host:** another host participating in federation.
+- **Resource names:** code and the protocol name a resource itself `server`, its bare ID `server_id` (`serverId` in camelCase code), and a reference of its host and ID `server_ref` (`serverRef`), and likewise for other kinds of resources. Bare IDs are only used where the host is implied.
 - **Underlying channel:** a minimal protocol resource with a stable ID and no presentation metadata. `text_channels` contain messages; `voice_channels` contain calls and call events.
 - **Asset store:** a resource that holds assets, comparable to a small drive. Like underlying channels, it has a stable ID and is owned by a presentation channel.
 - **Presentation channel:** a resource that gives underlying channels and asset stores ownership and presentation. `server_channels` form a server's category tree, and `dm_channels` represent one-to-one and group DMs.
@@ -25,7 +26,8 @@ Runelink is an extensible, encompassing federated network. Aim for XMPP's techni
 ## Ownership and federation
 
 - Every resource has exactly one owning host, which is authoritative for that resource.
-- Resource IDs, such as those of messages, servers, channels, users, and assets, are implicitly tied to their owning host. Moving a resource to another host means copying it into a new resource with a new ID.
+- Resources, such as messages, servers, channels, and assets, are identified by their owning host together with an ID that is only unique on that host ([#78](https://github.com/runelink-org/runelink/issues/78)). Resources and references to them always carry the host, unless it is already given by an enclosing resource or the request is sent to the owning host itself. Moving a resource to another host means copying it into a new resource with a new ID.
+- Hosts only accept updates and replies from a peer about that peer's own resources.
 - Federation enables communication between hosts without distributing ownership of individual resources.
 - A `UserRef` always names the user's real home host. Resolving a `UserRef` to the host to contact is a separate step, so [account transfers](user-lookup-and-account-transfers.md) can redirect it later.
 - Clients authenticate only with their home host. End-user credentials are never shared with other hosts.
