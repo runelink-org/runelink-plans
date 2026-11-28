@@ -73,3 +73,4 @@ As decided in [#37](https://github.com/runelink-org/runelink/issues/37) and bein
 - Message bodies are plain text by default, with optional metadata for richer content.
 - Durable content mutations and ephemeral state, such as presence ([#28](https://github.com/runelink-org/runelink/issues/28)), are modeled separately.
 - Durable state is always kept in sync. Changes are pushed as normal updates to clients and peer hosts that hold copies, rather than relying on cache expiry.
+- Ephemeral state is best effort and eventually correct. Hosts keep it in memory and send changes without waiting on delivery, outside the ordering that durable changes get. A newer value replaces an older one, so a host may merge queued changes and send only the latest state for each user, batched into one update.
