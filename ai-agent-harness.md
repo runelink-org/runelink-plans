@@ -298,6 +298,10 @@ Subagents might be treated as normal agents, just configured appropriately for t
 - Agents should be able to inspect their environments on demand, including through status requests. A small native tool could expose where tools originate and their relevant configuration, helping agents locate the appropriate tool server.
 - Agent memories about environments may become outdated, so agents should be able to discover and correct those assumptions.
 
+#### Composability between tools
+
+We should consider piping and composability between tool calls, which would let smart agents avoid round trips and manual piping. The quintessential use case is piping native Runelink tool results into other tools like Just Bash. OpenCode's in-progress [Code Mode](https://github.com/anomalyco/opencode/tree/dev/packages/codemode) might be a useful reference. This still needs research.
+
 ### 1.13. Agent Activation
 
 Runelink messages could be used to trigger executions for otherwise inactive persistent agents. We discussed several possible mechanisms:
