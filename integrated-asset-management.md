@@ -6,7 +6,8 @@ This plan records the direction for integrated asset storage, delivery, and medi
 
 - Asset management is integrated into the core host and client experience, closer to Matrix's media repository than optional XMPP extensions. Basic attachments must work on a fresh host without configuring an external service.
 - Storage backends implement a common server-side Rust trait, so new backends are easy to add. Local filesystem storage is the default backend and works without manual configuration. A host may instead configure another supported backend, initially S3-compatible object storage. Configuring a backend should be simple and must not change asset IDs or client behavior.
-- Every asset belongs to an [asset store](architecture.md#terminology). Initially, only server text channels and DM channels own asset stores. **The asset store's owning host owns and pays for its assets**, including uploads by remote users.
+- Every asset belongs to an [asset store](architecture.md#terminology). Initially, only server text channels and DM channels have asset stores. **The asset store's owning host owns and pays for its assets**, including uploads by remote users.
+- A server text channel has one asset store, owned by its server's host. A DM channel instead has an asset store on each participant's home host, which by default holds that host's users' uploads to the DM. A host's DM asset store keeps serving its assets after its users leave the DM.
 - Access to an asset follows the permissions of its asset store. Asset store permissions are similar to message permissions but separate from them, so a user may, for example, be allowed to send messages without being allowed to upload assets.
 - Asset store permissions are evaluated in the context of the owning channel or DM, just as channels inherit their category's permissions, even though the data model keeps asset stores separate.
 - Referencing an asset never grants access to it. Users who cannot read the asset store see a referenced asset as private or unauthorized, just as they would a referenced message from a channel they cannot read.
@@ -150,6 +151,7 @@ The generic-file release may serve originals as its only download. Its access co
 - Decide whether original access can be restricted separately from preview or default-download access.
 - Before shipping normalized media downloads, settle processing profiles, eager versus on-demand generation, and retirement of obsolete outputs.
 - Choose intermediate media structures and database granularity during media-specific implementation, informed by performance measurements.
+- Decide how a DM asset store's host authorizes access against the DM's participants, which the DM channel's owning host is authoritative for: by asking the owning host, or by keeping a synced copy of the participants, which participants' home hosts may already hold for DM updates.
 
 ### Deferred
 
@@ -157,6 +159,7 @@ The generic-file release may serve originals as its only download. Its access co
 - Retention configuration and configurable asset behavior when the uploading message is deleted.
 - Asset stores for server channel kinds other than text.
 - Moving assets between asset stores.
+- Configurable asset ownership. Users should not always have to store their uploads on their own home host. Each host configures which uploads it accepts into its asset stores, such as from which users or hosts, with its own rate limits and quotas. This depends on general rate limiting.
 - Profile pictures, server icons, emoji, and similar assets. Hosts or servers will likely have separate stores for these, possibly with different permission or signing systems.
 
 ## Prior art

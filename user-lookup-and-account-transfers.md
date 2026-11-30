@@ -43,6 +43,6 @@ Account transfers are deferred. They follow a forwarding-address model, similar 
 
 - How long must an old host keep forwarding records?
 - What happens when the old host disappears before peers have updated, such as a self-hosted host shutting down? The new host may need to present proof of the move from the old host.
-- What happens to DM channels owned by the old host ([#24](https://github.com/runelink-org/runelink/issues/24))?
+- What happens to DM channels owned by the old host? Moving DM channels between hosts is tracked in [#159](https://github.com/runelink-org/runelink/issues/159).
 - How are name conflicts handled when moving to a host where the username is taken?
 - Which data, such as profile and settings, is copied to the new host, and how?

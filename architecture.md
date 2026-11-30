@@ -16,11 +16,11 @@ Runelink is an extensible, encompassing federated network. Aim for XMPP's techni
 - **Host:** a Runelink deployment, which would conventionally be called a server, identified by its host name and port. A host operates any number of servers. Machines, processes, and deployments are always hosts; a single `runelink-server` process may run several hosts in cluster mode.
 - **Server:** a conceptual server, meaning a community that lives on exactly one host. "Server" never refers to a machine or process, except in the common phrase "server-side" for compute as opposed to client-side.
 - **Home host:** the single host on which a user's account exists. Users are identified by a `UserRef` of name and host.
-- **Owning host:** the host that is authoritative for a resource. It may also be named for the resource, such as the **channel host** or **voice channel host**. A server channel's owning host is the host of its server. A DM channel is owned by a single host ([#24](https://github.com/runelink-org/runelink/issues/24)).
+- **Owning host:** the host that is authoritative for a resource. It may also be named for the resource, such as the **channel host** or **voice channel host**. A server channel's owning host is the host of its server. A DM channel is owned by a single host ([#24](https://github.com/runelink-org/runelink/issues/24)), which does not have to be the home host of any participant. Moving DM channels between hosts is deferred ([#159](https://github.com/runelink-org/runelink/issues/159)).
 - **Peer host:** another host participating in federation.
 - **Resource names:** code and the protocol name a resource itself `server`, its bare ID `server_id` (`serverId` in camelCase code), and a reference of its host and ID `server_ref` (`serverRef`), and likewise for other kinds of resources. Bare IDs are only used where the host is implied.
 - **Underlying channel:** a minimal protocol resource with a stable ID and no presentation metadata. `text_channels` contain messages; `voice_channels` contain calls and call events.
-- **Asset store:** a resource that holds assets, comparable to a small drive. Like underlying channels, it has a stable ID and is owned by a presentation channel.
+- **Asset store:** a resource that holds assets, comparable to a small drive. Like underlying channels, it has a stable ID and belongs to a presentation channel, though a DM's asset stores may be on other hosts than the DM channel.
 - **Presentation channel:** a resource that gives underlying channels and asset stores ownership and presentation. `server_channels` form a server's category tree, and `dm_channels` represent one-to-one and group DMs.
 
 ## Ownership and federation
@@ -60,7 +60,8 @@ As decided in [#37](https://github.com/runelink-org/runelink/issues/37) and bein
 - Text channels and voice channels are separate underlying resources with separate IDs.
 - Server channels have a `kind`. The initial kinds are `text` and `category`; server voice channels will be added as a `voice` kind that owns an underlying voice channel.
 - Each DM channel owns both an underlying text channel and an underlying voice channel. One-to-one and group calls therefore take place in the DM channel's voice channel.
-- Server text channels and DM channels each own an asset store. Other server channel kinds may own asset stores later if needed.
+- Each server text channel owns an asset store on its server's host. Other server channel kinds may own asset stores later if needed.
+- A DM channel has an asset store on each participant's home host, which by default holds that host's users' uploads to the DM. Each host then stores and pays for its own users' uploads, while the DM channel's owning host holds the messages that reference them.
 - Underlying channels and asset stores are resources in their own right rather than parts of their owning presentation channel.
 - Server channel IDs remain stable regardless of their position in the category tree.
 - Categories may be nested to arbitrary depth. Presentation limits are the responsibility of clients, not the protocol.
