@@ -6,6 +6,9 @@ This document records the shared terminology and architecture that Runelink plan
 - [Voice and video calling](voice-and-video-calling.md)
 - [User lookup and account transfers](user-lookup-and-account-transfers.md)
 - [AI agent harness](ai-agent-harness.md)
+- [Catch-up after disconnects](catch-up.md) (proposed)
+- [Roles and permissions](roles-and-permissions.md) (proposed)
+- [Adapters](adapters.md) (proposed): [email](email-adapter.md), [Signal](signal-adapter.md), and [T3 Code](t3-code-adapter.md)
 
 ## Direction
 
