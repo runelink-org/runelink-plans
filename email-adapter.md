@@ -2,7 +2,7 @@
 
 This plan records the research and recommendations for an adapter host that lets Runelink users, including agents, work with an existing mailbox ([#173](https://github.com/runelink-org/runelink/issues/173)). Shared terminology and architecture are defined in [Runelink architecture](architecture.md). Attachments follow [Integrated asset management](integrated-asset-management.md).
 
-Phases 1 and 2 are built in the fork [runelink-email](https://github.com/runelink-org/runelink-email), as [#1](https://github.com/runelink-org/runelink-email/pull/1) and [#2](https://github.com/runelink-org/runelink-email/pull/2), which are open for review. [What was built](#what-was-built) lists where they differ from the rest of this plan, which is otherwise still a proposal. Claims are from the linked sources or from reading the core at `16e2358` on `feat/question-channels` unless marked **(inferred)**. Provider rules were read in December 2026 and change often, so recheck them before building.
+Phases 1 and 2 are built in the fork [runelink-email](https://github.com/runelink-org/runelink-email), as [#1](https://github.com/runelink-org/runelink-email/pull/1) and [#2](https://github.com/runelink-org/runelink-email/pull/2). [#3](https://github.com/runelink-org/runelink-email/pull/3) lets users set their mailboxes up in the app. They are open for review. [What was built](#what-was-built) lists where they differ from the rest of this plan, which is otherwise still a proposal. Claims are from the linked sources or from reading the core at `16e2358` on `feat/question-channels` unless marked **(inferred)**. Provider rules were read in December 2026 and change often, so recheck them before building.
 
 ## Recommendations
 
@@ -29,17 +29,20 @@ The fork's README describes how it behaves. These choices are new, or replace wh
 - **Nothing counts as deleted while a folder or email can't be read,** for up to a day, since it may have moved there.
 - **Quoted text** is only left out if it is at the end of a reply and another email in the post starts with all of it.
 - **HTML** is turned into text by the fork's own small converter on `html5ever` instead of `html2text`, to limit the time, memory, and output of crafted emails.
-- **Spoofing:** only the DMARC result is kept, since SPF and DKIM alone don't say whether the address in `From` is real. It needs `authserv_id` in the config.
+- **Spoofing:** only the DMARC result is kept, since SPF and DKIM alone don't say whether the address in `From` is real. It needs `authserv_id` in the settings, except for Gmail.
 - **Messages are notes by default.** One is only sent if its metadata has an `action`, 10 seconds after its last change so that it can be undone.
 - **Delivery status** is in the message's own metadata, changed in the database so that the message doesn't show as edited.
 - **Nothing is sent twice.** An email whose sending was interrupted gets the status `unknown` until it turns up in the folder of sent emails.
 - **Later emails in a post wait** until earlier ones were sent, since they go to the same people by default, and those can still be changed.
 - **`References` only names the parent,** which is enough for clients to group a chain.
-- **Those who aren't listed as senders** can only save drafts. That covers agents, which need no rule of their own.
+- **Mailboxes are set up in the app.** A server on the host starts with a `settings` document, a [document channel](https://github.com/runelink-org/runelink/issues/188) where its admins list mailboxes as JSON, and a `status` document that says how syncing goes. Each mailbox gets its own forum. Settings apply when they are saved, and saving them again retries a failed login. The config only lists who can create servers on the host.
+- **Passwords** are taken out of the document when it is saved, and stored in the database without encryption, which suits a host whose operator is its user. One is only kept while the mailbox's mail servers stay the same, so that another admin can't have it sent elsewhere.
+- **Commands** such as fetching new email or showing help are left to bots, which would suit other servers too, instead of a commands channel in the host.
+- **Members who aren't admins** can only save drafts. That covers agents, which need no rule of their own.
 - **Any member can close a post,** which archives its emails, until hosts have finer permissions (#31).
 - **Folders aren't created,** and moving emails needs `UID MOVE`. iCloud doesn't list `MOVE`, but reportedly supports it.
 
-Not built: BCC, search of older email, a way to disconnect a mailbox that deletes its data, encrypted credentials (they are read from a file), and OAuth.
+Not built: BCC, search of older email, a way to disconnect a mailbox that deletes its data, encrypted credentials, and OAuth.
 
 ## Mailbox access
 
