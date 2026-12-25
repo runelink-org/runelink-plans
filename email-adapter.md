@@ -27,7 +27,7 @@ The fork's README describes how it behaves. These choices are new, or replace wh
 - **Sent emails** are those in the folder of sent emails. Others that claim to be from the mailbox's own address are shown as `Unverified`.
 - **Late emails** get the time of the newest message before them, since clients read in order.
 - **Nothing counts as deleted while a folder or email can't be read,** for up to a day, since it may have moved there.
-- **Quoted text** is only left out if it is at the end of a reply and the post already has it.
+- **Quoted text** is only left out if it is at the end of a reply and one other email in the post has all of it.
 - **HTML** is turned into text by the fork's own small converter on `html5ever` instead of `html2text`, to limit the time, memory, and output of crafted emails.
 - **Spoofing:** only the DMARC result is kept, since SPF and DKIM alone don't say whether the address in `From` is real. It needs `authserv_id` in the config.
 - **Messages are notes by default.** One is only sent if its metadata has an `action`, 10 seconds after its last change so that it can be undone.
