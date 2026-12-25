@@ -2,7 +2,7 @@
 
 This plan records the research and recommendations for an adapter host that lets Runelink users, including agents, work with an existing mailbox ([#173](https://github.com/runelink-org/runelink/issues/173)). Shared terminology and architecture are defined in [Runelink architecture](architecture.md). Attachments follow [Integrated asset management](integrated-asset-management.md).
 
-Nothing here is a confirmed decision yet. Claims are from the linked sources or from reading the core at `16e2358` on `feat/question-channels` unless marked **(inferred)**. Provider rules were read in December 2026 and change often, so recheck them before building.
+Phases 1 and 2 are built in the fork [runelink-email](https://github.com/runelink-org/runelink-email), as [#1](https://github.com/runelink-org/runelink-email/pull/1) and [#2](https://github.com/runelink-org/runelink-email/pull/2), which are open for review. [What was built](#what-was-built) lists where they differ from the rest of this plan, which is otherwise still a proposal. Claims are from the linked sources or from reading the core at `16e2358` on `feat/question-channels` unless marked **(inferred)**. Provider rules were read in December 2026 and change often, so recheck them before building.
 
 ## Recommendations
 
@@ -15,6 +15,28 @@ Nothing here is a confirmed decision yet. Claims are from the linked sources or 
 - **Read state:** start with today's per-user positions and show the mailbox's `\Seen` in metadata. Then add an opt-in, shared read state that the owning host keeps.
 - **Sending:** messages in a post are internal notes unless they explicitly ask to be sent. Only listed users may send, and agents write drafts by default.
 - **Privacy:** the mailbox's server is private and not discoverable, and its users join with invites ([#36](https://github.com/runelink-org/runelink/issues/36)).
+
+## What was built
+
+The fork's README describes how it behaves. These choices are new, or replace what this plan says elsewhere:
+
+- **Sender names end in random characters,** not a hash of the address. With a hash, anyone who can look up users could test whether the mailbox has email from an address. Clients and other hosts aren't told when these users are created, for the same reason.
+- **The sync window starts at a fixed time,** 90 days before the first sync. Email doesn't leave Runelink as it gets older.
+- **All folders are treated alike,** including Gmail's `[Gmail]/All Mail`. The sync doesn't use `X-GM-LABELS`, `X-GM-THRID`, or `CONDSTORE`. An email is recognized in several folders by a hash of its sender, `Message-ID`, and delivery headers, so a forgery that reuses an ID stays separate.
+- **Chains** are only found through `Message-ID`, `In-Reply-To`, and `References`, for emails with the same subject.
+- **Sent emails** are those in the folder of sent emails. Others that claim to be from the mailbox's own address are shown as `Unverified`.
+- **Late emails** get the time of the newest message before them, since clients read in order.
+- **Nothing counts as deleted while a folder or email can't be read,** for up to a day, since it may have moved there.
+- **Quoted text** is only left out if it is at the end of a reply and the post already has it.
+- **HTML** is turned into text by the fork's own small converter on `html5ever` instead of `html2text`, to limit the time, memory, and output of crafted emails.
+- **Spoofing:** only the DMARC result is kept, since SPF and DKIM alone don't say whether the address in `From` is real. It needs `authserv_id` in the config.
+- **Messages are notes by default.** One is only sent if its metadata has an `action`, 10 seconds after its last change so that it can be undone.
+- **Delivery status** is in the message's own metadata, changed in the database so that the message doesn't show as edited.
+- **Nothing is sent twice.** An email whose sending was interrupted gets the status `unknown` until it turns up in the folder of sent emails.
+- **Those who aren't listed as senders** can only save drafts. That covers agents, which need no rule of their own.
+- **Any member can close a post,** which archives its emails, until hosts have finer permissions (#31).
+
+Not built: BCC, search of older email, a way to disconnect a mailbox that deletes its data, encrypted credentials (they are read from a file), and OAuth.
 
 ## Mailbox access
 
@@ -170,7 +192,7 @@ All are compatible with the core's GPL-3.0 license.
 - `jmap-client` 0.4.5 is maintained if JMAP is added.
 - Avoid `html2md`, which is GPL-3.0 or later, and `imap`, whose 3.0 has been in alpha for years.
 
-None of these were built or run.
+The fork uses the first three. `async-imap` reports some refused commands and lost connections as empty results, so the fork reads the responses to those commands itself.
 
 ## What the adapter needs from the core
 
@@ -208,7 +230,7 @@ The adapter doesn't need the composable data layer, moving threads, or merging t
 
 ## Open questions
 
-- **Should messages be notes or emails by default?** Notes are safer, since an email can't be unsent. The cost is that sending needs client support for the `email` metadata, or a CLI flag. The alternative is a per-mailbox setting.
+- **Should messages be notes or emails by default?** They are notes for now, since an email can't be unsent. The cost is that sending needs client support for the `email` metadata, which the web client lacks. The alternative is a per-mailbox setting.
 - **Is shared read state (design C) worth adding to the core?** It would also suit shared support inboxes. Otherwise unread state stays per user and won't match other mail clients.
 - **Is self-hosted only acceptable for Gmail at first?** The alternatives are an unverified app limited to 100 users, or paying for a yearly assessment. How do you read Google's AI terms for agents?
 - **Is 90 days the right default window?**
@@ -216,9 +238,8 @@ The adapter doesn't need the composable data layer, moving threads, or merging t
 
 ## What wasn't tested
 
-- No mailbox was used. Provider behavior after login is unverified, including Gmail's full IMAP extensions.
+- No real mailbox was used, only a local Dovecot and a fake SMTP server. Provider behavior after login is unverified, including Gmail's full IMAP extensions.
 - Whether Outlook keeps the adapter's `Message-ID` and saves its own Sent copy needs a test account.
-- No mail server was run and no Rust code was built, because a video render was using the machine. Only the chain simulation ran.
 
 ## Sources
 
