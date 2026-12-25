@@ -8,12 +8,12 @@ Nothing here is a confirmed decision yet. Claims are from the linked sources or 
 
 - **Access:** act as a mail client over IMAP and SMTP submission. Add provider APIs only if a provider forces it.
 - **Hosting:** ship it self-hosted first. A hosted Gmail option needs Google's verification and yearly security assessment, and Google's new AI terms may not allow it for agents at all.
-- **Mapping:** one server per mailbox, one question channel for its mail, and one question per reply chain. Folders and labels are metadata, not channels.
-- **Closing:** a question is open while its chain is in the inbox. Closing archives it.
+- **Mapping:** one server per mailbox, one forum for its mail, and one post per reply chain. Folders and labels are metadata, not channels.
+- **Closing:** a post is open while its chain is in the inbox. Closing archives it.
 - **Senders:** each external address becomes a user on the adapter's host without an account.
 - **Storage:** keep the normal Postgres database as a bounded synced copy. The mailbox stays authoritative for mail.
 - **Read state:** start with today's per-user positions and show the mailbox's `\Seen` in metadata. Then add an opt-in, shared read state that the owning host keeps.
-- **Sending:** messages in a question are internal notes unless they explicitly ask to be sent. Only listed users may send, and agents write drafts by default.
+- **Sending:** messages in a post are internal notes unless they explicitly ask to be sent. Only listed users may send, and agents write drafts by default.
 - **Blocker:** no real mailbox should be connected to a host that others can reach until the core has private servers. Today any user on any host can join any server and list its members.
 
 ## Mailbox access
@@ -60,11 +60,11 @@ IMAP servers differ too much to depend on one extension. These were advertised b
 | Email | Runelink |
 | --- | --- |
 | Mailbox | A server, since access is per server until channels have permissions (#31) |
-| Reply chain | A question, titled with the subject, or "(no subject)" |
-| First email in the chain | The question's starter message |
-| Later emails, received or sent | Messages in the question |
-| In the inbox | Open question |
-| Archived | Closed question |
+| Reply chain | A post, titled with the subject, or "(no subject)" |
+| First email in the chain | The post's starter message |
+| Later emails, received or sent | Messages in the post |
+| In the inbox | Open post |
+| Archived | Closed post |
 | Folders and labels | `email.labels` in the thread's metadata |
 | To, CC, and headers | `email` in the message's metadata |
 | Drafts | Not synced. Agents' drafts are written to the Drafts folder |
@@ -88,13 +88,13 @@ IMAP servers differ too much to depend on one extension. These were advertised b
 1. Use the provider's thread ID where there is one.
 2. Otherwise, join messages that share any ID across `Message-ID`, `In-Reply-To`, and `References`, and whose subjects match after removing prefixes such as `Re:`. RFC 8621 suggests this same rule.
 
-- **Changed subject:** starts a new question that links to the old one in metadata. Renaming the question in Runelink doesn't change the email's subject.
-- **Late messages** can connect two existing chains. The core can't merge questions, so the older one takes new mail and both get a link.
-- **Import order matters.** A throwaway simulation of 5,000 made-up chains per case never needed a merge with full `References`. With only the last two IDs, creating questions newest first needed one in 40% of chains, and oldest first in none, or 0.5% when some emails were missing. The importer should fetch every header in the window, work out the chains, then create questions oldest first.
+- **Changed subject:** starts a new post that links to the old one in metadata. Renaming the post in Runelink doesn't change the email's subject.
+- **Late messages** can connect two existing chains. The core can't merge posts, so the older one takes new mail and both get a link.
+- **Import order matters.** A throwaway simulation of 5,000 made-up chains per case never needed a merge with full `References`. With only the last two IDs, creating posts newest first needed one in 40% of chains, and oldest first in none, or 0.5% when some emails were missing. The importer should fetch every header in the window, work out the chains, then create posts oldest first.
 
 ### Runelink replies as email
 
-- `In-Reply-To` is the parent's `Message-ID`, and `References` is the parent's `References` plus that ID. The parent is the message replied to, or else the latest email in the question. Internal notes are skipped.
+- `In-Reply-To` is the parent's `Message-ID`, and `References` is the parent's `References` plus that ID. The parent is the message replied to, or else the latest email in the post. Internal notes are skipped.
 - The subject is the parent's with one `Re:`. Gmail only threads replies whose subject matches.
 - Recipients default to reply-all: `Reply-To` or `From`, plus To and CC, without the mailbox's own addresses. BCC goes only in the SMTP envelope and the Sent copy.
 - The `Message-ID` is generated from the outgoing message's ID, so a retry reuses it.
@@ -116,23 +116,23 @@ Home hosts store read positions, only move them forward, and never tell the owni
 **Recommendation:** A first, then C. A matches the comment on #173 that `\Seen` will probably be kept separately in metadata. C is what makes unread counts correct:
 
 - Home hosts forward reads for shared channels instead of storing them, so there is nothing to reconcile.
-- Replies in a chain are unread for everyone. Today only members who joined a question see its replies as unread, and an owning host can't join its members to a thread.
-- Fetching a message never marks it read, so an agent can process mail without clearing it for the person. Agents should leave the shared state alone and close a question to say it's handled.
+- Replies in a chain are unread for everyone. Today only members who joined a post see its replies as unread, and an owning host can't join its members to a thread.
+- Fetching a message never marks it read, so an agent can process mail without clearing it for the person. Agents should leave the shared state alone and close a post to say it's handled.
 
-Until C exists, someone who hasn't replied in or joined a question gets no unread state for later replies. This is the main gap in the first version.
+Until C exists, someone who hasn't replied in or joined a post gets no unread state for later replies. This is the main gap in the first version.
 
 ## Closing and reopening
 
 - **Closing** removes the chain from the inbox: it drops Gmail's `\Inbox` label, or moves the messages to the archive folder elsewhere. **Reopening** puts it back.
-- **New mail** in a closed question reopens it in the core already, just as Gmail returns an archived chain to the inbox.
-- Internal notes also reopen a closed question, which returns the chain to the inbox. That seems acceptable.
+- **New mail** in a closed post reopens it in the core already, just as Gmail returns an archived chain to the inbox.
+- Internal notes also reopen a closed post, which returns the chain to the inbox. That seems acceptable.
 - Closing doesn't mark as read, following #185.
 
 ## Content
 
 - **Bodies:** use the plain text part, or convert the HTML to text. Never store HTML in the message or render it in a client. Markdown output can come later if messages support it.
-- **Quoted text:** hide it when the quoted email is already in the question. Keep it otherwise, since it may be the only copy. Signatures stay, because removing them is guesswork.
-- **Attachments:** list each one's name, type, and size in metadata at first. Once #9 exists, store them as assets, including inline images. The assets plan only gives stores to server text channels, so question channels need one too.
+- **Quoted text:** hide it when the quoted email is already in the post. Keep it otherwise, since it may be the only copy. Signatures stay, because removing them is guesswork.
+- **Attachments:** list each one's name, type, and size in metadata at first. Once #9 exists, store them as assets, including inline images. The assets plan only gives stores to server text channels, so forums need one too.
 - **Metadata limit:** 64 KiB per message. Keep only the headers in use, and shorten very long recipient lists.
 
 ## Storage
@@ -140,7 +140,7 @@ Until C exists, someone who hasn't replied in or joined a question gets no unrea
 **Recommendation:** keep Postgres, with adapter tables that map each message to its `Message-ID`, folder, UID, and flags. The mailbox can't hold Runelink's IDs, notes, idempotency keys, or memberships, and every query in the core is written against Postgres. This doesn't need the composable data layer (#32).
 
 - **Initial sync:** 90 days by default, plus the rest of any chain that is still active. Fetch bodies but not attachments. Older mail stays in the mailbox, with search through IMAP as a later addition.
-- **Deletions:** mail that is deleted or moved to spam or trash is deleted in Runelink. An empty question is deleted too, unless it has notes.
+- **Deletions:** mail that is deleted or moved to spam or trash is deleted in Runelink. An empty post is deleted too, unless it has notes.
 - **`UIDVALIDITY` changes:** match messages again by provider ID or `Message-ID` instead of importing them twice.
 - **Disconnecting a mailbox** deletes its synced data. Google's terms forbid permanent copies.
 
@@ -184,13 +184,13 @@ Ordered by how much they block. Paths are in `runelink-server/src/`.
     - `runelink-server` has no `lib.rs`. Splitting it into a library and a small binary lets the adapter be a crate that depends on the core instead of a diverging fork.
     - A hook inside the transaction that can refuse a change or record work with it. It belongs before the commit in `actors/channel.rs`, `execute`, for messages, and in `actors/server.rs`, `apply`, for threads. Sending an email must be recorded with its message, or a crash loses it.
     - A way to start background tasks with `AppState` in `main.rs`, and to run the adapter's own migrations.
-3. **Creating messages with a past time.** `Clock::next` in `actors/channel.rs` and `create_question` in `actors/server.rs` always use the current time, so imported mail would all be dated to the import. A host-only time that must still be later than the channel's latest message is enough. It needs no protocol change.
+3. **Creating messages with a past time.** `Clock::next` in `actors/channel.rs` and `create_post` in `actors/server.rs` always use the current time, so imported mail would all be dated to the import. A host-only time that must still be later than the channel's latest message is enough. It needs no protocol change.
 4. **Shared read state,** as design C above.
     - `ops/read_positions.rs`: `set`, `mark`, `get_all`, and `remote_summaries` need a path that forwards to the owning host instead of storing.
     - A channel flag, federation requests to set, mark, and unmark, and an update to members, as a versioned capability.
     - Marking as unread, which nothing supports yet.
 5. **External users.** Display names (#20), and a way for clients to tell an external sender from a normal user.
-6. **Assets for question channels (#9),** including the host uploading for an external sender.
+6. **Assets for forums (#9),** including the host uploading for an external sender.
 7. **Permission to send messages (#31).** Until then, the adapter checks its own list in the hook from item 2.
 
 Smaller points:
@@ -198,7 +198,7 @@ Smaller points:
 - Joining the configured users to the mailbox's server relies on home hosts accepting memberships nobody asked for. Fixing #79 needs invitations first.
 - Changing only a message's metadata sets `edited_at`, so delivery status on a message would show it as edited. The adapter can keep the status on the thread instead.
 - Missed updates aren't retried (#88), so clients can miss mail until they reload.
-- A large import sends each new question to every member. Import before adding members.
+- A large import sends each new post to every member. Import before adding members.
 
 The adapter doesn't need the composable data layer, moving threads, or merging threads.
 
@@ -207,7 +207,7 @@ The adapter doesn't need the composable data layer, moving threads, or merging t
 1. **Read-only inbox, self-hosted.** One mailbox from the config, IMAP with an app password, 90 days of history, new mail as it arrives, open and closed from the mailbox, `\Seen` and attachment names in metadata. Needs items 1 to 3, or a host reachable only by its own users. This is the smallest useful version: agents can already read and triage mail.
 2. **Replies and closing.** Listed users send replies and new emails, agents' emails go to Drafts, and closing archives.
 3. **Shared read state** in the core, synced both ways with `\Seen`.
-4. **Attachments** once #9 supports question channels.
+4. **Attachments** once #9 supports forums.
 5. **Several mailboxes and OAuth.** Users connect their own mailbox through a web page, starting with Microsoft and Fastmail. Hosted Gmail depends on the questions below.
 
 ## Open questions

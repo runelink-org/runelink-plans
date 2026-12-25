@@ -2,7 +2,7 @@
 
 This plan covers talking to T3 Code's agents through Runelink ([#198](https://github.com/runelink-org/runelink/issues/198)). Shared terminology and architecture are defined in [Runelink architecture](architecture.md).
 
-Nothing here is a confirmed decision yet. Research was done on 2026-12-24 against T3 Code `main` at `2ca367b`, its v0.1.17 release, and the `runelink-core` question channels branch at `16e2358`. Statements were checked in code or a source unless marked *(inferred)*. Nothing was run against a live T3 Code environment.
+Nothing here is a confirmed decision yet. Research was done on 2026-12-24 against T3 Code `main` at `2ca367b`, its v0.1.17 release, and the `runelink-core` forums branch at `16e2358`. Statements were checked in code or a source unless marked *(inferred)*. Nothing was run against a live T3 Code environment.
 
 ## Recommendations
 
@@ -10,7 +10,7 @@ Nothing here is a confirmed decision yet. Research was done on 2026-12-24 agains
 | --- | --- |
 | Adapter host or client | **No adapter host at first.** Build a bridge: a small process beside T3 Code that signs in to an existing host as a bot user. |
 | Integration surface | T3 Code's MCP server with its event stream. Not the app's private WebSocket API. |
-| Mapping | One Runelink conversation per followed T3 thread. Private group DMs first, question threads once servers can be private. |
+| Mapping | One Runelink conversation per followed T3 thread. Private group DMs first, posts once servers can be private. |
 | Activity shown | Final replies, questions, and notices that the agent is blocked. No reasoning, tool calls, or command output. |
 | Project bots | T3 Code has none today. Bind a DM to a long-lived coordinator thread, and swap in the real thing if it ships. |
 | Who can start work | Only the owner. Others' messages wait for the owner to approve them. |
@@ -70,8 +70,8 @@ The wire format does change between releases: `main` already has an event log ID
 | T3 Code | Runelink, first version | Later |
 | --- | --- | --- |
 | Environment (a machine) | A label in messages and metadata | The same |
-| Project | An allowlist entry in the bridge's config | A question channel, in a category if it needs more channels |
-| Thread | A group DM titled after the thread, with the bot and the owner | A question thread |
+| Project | An allowlist entry in the bridge's config | A forum, in a category if it needs more channels |
+| Thread | A group DM titled after the thread, with the bot and the owner | A post |
 | Coordinator thread | The one-to-one DM with the bot | The project bot's DM, or a text channel |
 | Prompt sent from Runelink | The owner's message | The same |
 | Prompt sent in T3 Code | A short quoted line, so replies make sense | The same |
@@ -84,7 +84,7 @@ The wire format does change between releases: `main` already has an event log ID
 | Settled thread | Nothing | An archived thread, both ways |
 
 - **Group DMs work today with two members.** A thread's title fits, only members can read them through the API, and the owner can add someone to share one. They can't be archived, so follow threads by request instead of mirroring all of them.
-- **Question threads are the better fit later.** They have titles, archiving, metadata, and per-thread notifications.
+- **Posts are the better fit later.** They have titles, archiving, metadata, and per-thread notifications.
 - **IDs go in message metadata:** environment, project, thread, run, and request. Other agents can then use T3 Code directly if they have access.
 - **Don't copy activity.** It is noisy and often contains secrets or file contents. T3 Code also has an option to delete old tool calls, so its details can't be relied on later.
 
@@ -182,7 +182,7 @@ The first version, in DMs, needs **nothing**. The rest is ordered by how much it
 | Need | Today | Change | Blocks |
 | --- | --- | --- | --- |
 | **1. Private servers** | `ops/memberships.rs`, `auth::upsert_base` lets any user join any server. `ops/servers.rs::get_all` lists every server without authentication. | [#36](https://github.com/runelink-org/runelink/issues/36): invites, and private servers hidden from others | Any use of server channels |
-| **2. Adding people to a thread** | `ops/threads.rs::join` only lets users join themselves, and replies notify only those who joined. A bot can't bring the owner into a thread it opens. | Let a thread's creator add members of the server, or have mentions do it ([#42](https://github.com/runelink-org/runelink/issues/42)) | Question threads |
+| **2. Adding people to a thread** | `ops/threads.rs::join` only lets users join themselves, and replies notify only those who joined. A bot can't bring the owner into a thread it opens. | Let a thread's creator add members of the server, or have mentions do it ([#42](https://github.com/runelink-org/runelink/issues/42)) | Posts |
 | **3. Channel permissions** | `ServerRole` has only `Member` and `Admin`. Any member can post anywhere. | [#31](https://github.com/runelink-org/runelink/issues/31): who can read, post, and open threads per channel | Collaborators. The bridge can ignore people meanwhile. |
 | **4. Catching up** | Clients refetch after reconnecting. Edits and deletes made meanwhile are missed, and a dead connection isn't noticed. | [#88](https://github.com/runelink-org/runelink/issues/88), and [#150](https://github.com/runelink-org/runelink/issues/150) in `runelink-client/src/ws/` | Reliability |
 | **5. Bot accounts** | A bot is a normal account with a password, and nothing marks it as a bot. | Scoped tokens the owner can revoke, and a bot marker with display names on `User` ([#20](https://github.com/runelink-org/runelink/issues/20)). No issue covers the tokens; [#41](https://github.com/runelink-org/runelink/issues/41), on managing clients, is closest. | Offering this to others |
@@ -207,7 +207,7 @@ Only for an adapter host:
 
 0. **Prototype:** a script using `t3 thread` and the `rune` CLI, for one thread and one DM. Check that talking to an agent this way is useful before building more.
 1. **Smallest useful version:** the bridge, for the owner only, in DMs on an existing host. `/new`, `/follow`, `/stop`, and `/steer`, final replies, questions, and blocked notices. One machine, listed projects, capped credential. Needs nothing from core.
-2. **A private server:** a question channel per project, thread titles and archiving in sync with T3 Code, and a DM bound to a coordinator thread. Needs core items 1 and 2.
+2. **A private server:** a forum per project, thread titles and archiving in sync with T3 Code, and a DM bound to a coordinator thread. Needs core items 1 and 2.
 3. **Collaborators and other agents:** suggestions the owner confirms, a server per shared project, several machines. Needs items 3 and 5, and is better with 6.
 4. **Decide separately:** approvals from Runelink, live activity, upstream project bots, and an adapter host.
 

@@ -20,7 +20,7 @@ It takes four new columns, no new tables, and no data backfill. With the default
 | Permission | Allows | Today |
 | --- | --- | --- |
 | `read` | Seeing the channel, its messages, threads, typing indicators, and search results; keeping read positions; joining threads | Member |
-| `send` | Sending messages, editing your own, starting threads and questions, showing as typing, and changing threads you started | Member |
+| `send` | Sending messages, editing your own, starting threads and posts, showing as typing, and changing threads you started | Member |
 | `moderate` | Deleting others' messages; changing and deleting others' threads | Server admin |
 | `manage_channels` | Creating channels in a category; editing, moving, and deleting channels | Server admin |
 
@@ -193,7 +193,7 @@ An example channel with its own `send` list, in a category with its own `read` l
 
 ## Implementation steps
 
-Sizes are rough changed lines, including tests. Read marks (#195), question channels (#196), and #170 should land first, since they change the same files. #116 helps but isn't required.
+Sizes are rough changed lines, including tests. Read marks (#195), forums (#196), and #170 should land first, since they change the same files. #116 helps but isn't required.
 
 | Step | Work | Lines |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ Access can't be restricted until step 5, so no earlier step can leak a restricte
 1. **Are replaced lists right, rather than allow and deny for each role?** I recommend lists. The main cost is that a channel with its own list stops following changes above it.
 2. **Can changing roles and lists stay admin-only for now?** I recommend yes. It removes role ranking and every way to escalate access, but moderators can't assign roles.
 3. **Should member lists require membership?** They are public today, even without signing in, and would now show each member's roles. I recommend requiring it as part of this work.
-4. **Is one `send` permission enough?** It covers messages, thread replies, and starting threads and questions. Splitting out starting threads later is easy, so I recommend waiting for a need.
+4. **Is one `send` permission enough?** It covers messages, thread replies, and starting threads and posts. Splitting out starting threads later is easy, so I recommend waiting for a need.
 5. **Can the built-in roles stay fixed?** `member` and `admin` couldn't be renamed or given a color. Custom roles could get a color in step 8.
 
 ## Rejected alternatives

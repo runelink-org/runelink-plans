@@ -125,14 +125,14 @@ The host never refuses an old position. If `has_more` is true, the client choose
 | Added to a server or DM channel | In the refetched lists, with no position yet |
 | Read elsewhere | `read_positions_get_all`, already one request |
 
-Read marks and question channels (#195, #196) fit as they are. Marks arrive with the read position summaries. Each question is a thread with its own text channel, so its messages catch up like any other, and paged thread lists reload their first page on reconnecting, as that branch does.
+Read marks and forums (#195, #196) fit as they are. Marks arrive with the read position summaries. Each post is a thread with its own text channel, so its messages catch up like any other, and paged thread lists reload their first page on reconnecting, as that branch does.
 
 ### On the owning host
 
 - **Reads:** one statement handles a whole request, including the membership check, as read position summaries do. I tried its shape on a scratch database with 200,000 messages: 20 channels took 20 index searches and about 1 ms locally.
 - **Writes:** no extra statements, so the message fast path (#116) stays at one and batching (#117) still works, since the actor assigns each time itself. It already remembers the channel's latest time. It must remember the latest one *stored*, and forget it after any database error, so that the next write reads it again.
 - **A commit with an unknown result:** if the connection drops during a commit, the message may be stored though nobody was told. Reading the latest time again makes the next update name it as the previous one, so clients find the gap.
-- **Question channels** are written by both the server actor and the channel actor. The server's lock already keeps them apart and that branch already reads the latest time each time, so both can fill in `previous_updated_at`.
+- **Forums** are written by both the server actor and the channel actor. The server's lock already keeps them apart and that branch already reads the latest time each time, so both can fill in `previous_updated_at`.
 - **Old messages:** ones from before the channel actors may share an `updated_at`, so a page must not end between two that do.
 - **Edits that change nothing** should stop sending updates, as repeated deletions already do.
 
