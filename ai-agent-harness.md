@@ -492,7 +492,6 @@ These questions are intentionally left for later discussion.
 
 **Work before January**
 
-- When do server-side extension points need to land, given that vector search might start in the harness?
 - How should the metadata system work, including whether a channel can have default metadata that is merged beneath each message's own metadata? Channel metadata, which tool channels need to name their responder, is part of [#84](https://github.com/runelink-org/runelink/issues/84).
 - Should Runelink core or only the fork provide an atomic batched write across channels under one idempotency key ([#93](https://github.com/runelink-org/runelink/issues/93)), and how does that interact with idempotency keys in [#85](https://github.com/runelink-org/runelink/issues/85)?
 

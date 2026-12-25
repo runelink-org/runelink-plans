@@ -139,12 +139,12 @@ These are points to check, not legal advice.
 
 ## What the adapter needs from core
 
-The first five items are needed for the first version. The fork could patch each of them, but each patch is something to keep merging.
+The first five items are needed for the first version. Item 2 stays in the adapter's fork.
 
 | Need | Today | Change |
 | --- | --- | --- |
 | **1. Limit who can use a host** | `ops::users::get_all` and `get_by_ref` are public over HTTP and federation. `ops::dm_channels::auth::federated::create` accepts any peer's user, and `auth_service::signup` lets anyone make a local account. | A host setting for who may sign up, list or look up users, and create DMs. Related to [#44](https://github.com/runelink-org/runelink/issues/44). |
-| **2. Hooks before changes** | API and WebSocket handlers call functions in `ops::messages` and `ops::dm_channels` directly. Actors must not wait on the network. | Extension points ([#89](https://github.com/runelink-org/runelink/issues/89)) that run in `ops` before the actor and can refuse or complete a create, edit, delete, or membership change. #89 now covers only new capabilities and indexing. |
+| **2. Hooks before changes** | API and WebSocket handlers call functions in `ops::messages` and `ops::dm_channels` directly. Actors must not wait on the network. | Hooks in the fork that run in `ops` before the actor and can refuse or complete a create, edit, delete, or membership change. |
 | **3. Exact group mirroring** | `DmChannelOp::DeleteMember` promotes someone when the last admin leaves, and `check_upsert` refuses to demote the only admin. | An operation, allowed only for the host itself, that sets a group's members and roles exactly. |
 | **4. Display names** | `User` has only a name and host. | [#20](https://github.com/runelink-org/runelink/issues/20). Without it, contacts show as 32 hex digits. |
 | **5. Refuse DMs owned elsewhere** | Clients create DMs on the person's home host, and `ops::dm_channels::cache` accepts every one. Messages to a Signal contact there would silently never reach Signal. | Let a host refuse, and have the home host create the DM on the contact's host instead. This also affects [#169](https://github.com/runelink-org/runelink/issues/169). |

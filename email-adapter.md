@@ -180,10 +180,9 @@ Ordered by how much they block. Paths are in `runelink-server/src/`.
     - `ops/memberships.rs`, `auth::upsert_base` lets any user join any server as a member.
     - `ServersGetAll`, `MembershipsGetMembersByServer`, and `UsersGetAll` have no authorization in `ws/handlers/client.rs` or `ws/handlers/federation.rs`. `GET /users` has none either. `UsersGetAll` would list everyone the mailbox has corresponded with.
     - The adapter could patch these itself, but every adapter needs the same fix.
-2. **Extension points (#89).**
-    - `runelink-server` has no `lib.rs`. Splitting it into a library and a small binary lets the adapter be a crate that depends on the core instead of a diverging fork.
-    - A hook inside the transaction that can refuse a change or record work with it. It belongs before the commit in `actors/channel.rs`, `execute`, for messages, and in `actors/server.rs`, `apply`, for threads. Sending an email must be recorded with its message, or a crash loses it.
-    - A way to start background tasks with `AppState` in `main.rs`, and to run the adapter's own migrations.
+2. **Changes in the fork.** These stay in the adapter's fork rather than in core.
+    - A step inside the transaction that can refuse a change or record work with it. It belongs before the commit in `actors/channel.rs`, `execute`, for messages, and in `actors/server.rs`, `apply`, for threads. Sending an email must be recorded with its message, or a crash loses it.
+    - Background tasks with `AppState`, started in `main.rs`, and the adapter's own migrations.
 3. **Creating messages with a past time.** `Clock::next` in `actors/channel.rs` and `create_post` in `actors/server.rs` always use the current time, so imported mail would all be dated to the import. A host-only time that must still be later than the channel's latest message is enough. It needs no protocol change.
 4. **Shared read state,** as design C above.
     - `ops/read_positions.rs`: `set`, `mark`, `get_all`, and `remote_summaries` need a path that forwards to the owning host instead of storing.
@@ -191,7 +190,7 @@ Ordered by how much they block. Paths are in `runelink-server/src/`.
     - Marking as unread, which nothing supports yet.
 5. **External users.** Display names (#20), and a way for clients to tell an external sender from a normal user.
 6. **Assets for forums (#9),** including the host uploading for an external sender.
-7. **Permission to send messages (#31).** Until then, the adapter checks its own list in the hook from item 2.
+7. **Permission to send messages (#31).** Until then, the adapter checks its own list in the step from item 2.
 
 Smaller points:
 
@@ -215,7 +214,6 @@ The adapter doesn't need the composable data layer, moving threads, or merging t
 - **Should messages be notes or emails by default?** Notes are safer, since an email can't be unsent. The cost is that sending needs client support for the `email` metadata, or a CLI flag. The alternative is a per-mailbox setting.
 - **Is shared read state (design C) worth adding to the core?** It would also suit shared support inboxes. Otherwise unread state stays per user and won't match other mail clients.
 - **Is self-hosted only acceptable for Gmail at first?** The alternatives are an unverified app limited to 100 users, or paying for a yearly assessment. How do you read Google's AI terms for agents?
-- **Library or fork?** Splitting `runelink-server` helps every adapter, but #173 describes adapters as forks.
 - **Is 90 days the right default window?**
 - **Can agents ever send without review,** such as to an approved list of recipients?
 

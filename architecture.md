@@ -14,6 +14,12 @@ This document records the shared terminology and architecture that Runelink plan
 
 Runelink is an extensible, encompassing federated network. Aim for XMPP's technical merit and performance with Discord's ease of use and simplicity.
 
+Runelink itself is the protocol: a collection of capabilities. Host implementations are disposable, and `runelink-server` is only one of them.
+
+- A host doesn't have to support every capability. Many adapters will support only some, such as those for reading.
+- Adapters and other specialized hosts are forks of `runelink-server`, or separate implementations, that can change or remove anything behind the protocol. Core doesn't need extension points for them, since AI agents can do most of the work of merging upstream changes.
+- Clients learn what a user can do from permissions ([#31](https://github.com/runelink-org/runelink/issues/31)), not from the capabilities of the resource's host. For example, a client shows no message input to a user who can't send in a channel.
+
 ## Terminology
 
 - **Host:** a Runelink deployment, which would conventionally be called a server, identified by its host name and port. A host operates any number of servers. Machines, processes, and deployments are always hosts; a single `runelink-server` process may run several hosts in cluster mode.

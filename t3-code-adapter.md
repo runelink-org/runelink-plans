@@ -195,13 +195,13 @@ Only for an adapter host:
 | Need | Change |
 | --- | --- |
 | **9. Reaching a host without a public address** | Pinned peer keys, in `jwks_resolver.rs` and `HostConfig`. Otherwise the #145 allowlist above. |
-| **10. Acting on messages before they're stored** | Extension points in `ops` ([#89](https://github.com/runelink-org/runelink/issues/89)), and `runelink-server` split into a library and a binary |
+| **10. Acting on messages before they're stored** | Hooks in `ops`, in the adapter's fork |
 | **11. Limiting who can use the host** | Settings for signup, listing users, and creating DMs or servers. Related to [#44](https://github.com/runelink-org/runelink/issues/44). |
 | **12. T3 Code as storage** | The composable data layer ([#32](https://github.com/runelink-org/runelink/issues/32)). Useful but not required, since an adapter can copy messages. |
 
 - **Smaller gap:** creating a DM channel has no idempotency key, so a crash at the wrong moment can leave a duplicate.
 - **Not needed:** imported timestamps, shared read state, or external users.
-- **Shared with other adapters:** the [email](email-adapter.md) and [Signal](signal-adapter.md) plans also need items 1 or 11, display names, attachments, and extension points.
+- **Shared with other adapters:** the [email](email-adapter.md) and [Signal](signal-adapter.md) plans also need items 1 or 11, display names, and attachments.
 
 ## Phases
 
@@ -236,4 +236,4 @@ Only for an adapter host:
     - Permission ceilings for paired sessions, closed as not planned: [#50933](https://github.com/pingdotgg/t3code/issues/50933). A designated orchestrator role, also closed: [#58087](https://github.com/pingdotgg/t3code/issues/58087)
     - Other bot requests: discussions [#24793](https://github.com/pingdotgg/t3code/discussions/24793), [#28959](https://github.com/pingdotgg/t3code/discussions/28959)
 - Tailscale docs: [IP addresses](https://tailscale.com/docs/concepts/tailscale-ip-addresses), [MagicDNS](https://tailscale.com/docs/features/magicdns), [Serve](https://tailscale.com/docs/features/tailscale-serve), [Funnel](https://tailscale.com/docs/features/tailscale-funnel)
-- Runelink: `runelink-server/src/` files named above, `runelink-types/src/{host,message,thread,dm_channel,metadata}.rs`, `runelink-client/src/ws/mod.rs`, and issues [#89](https://github.com/runelink-org/runelink/issues/89), [#145](https://github.com/runelink-org/runelink/issues/145), [#179](https://github.com/runelink-org/runelink/issues/179), and [#185](https://github.com/runelink-org/runelink/issues/185)
+- Runelink: `runelink-server/src/` files named above, `runelink-types/src/{host,message,thread,dm_channel,metadata}.rs`, `runelink-client/src/ws/mod.rs`, and issues [#145](https://github.com/runelink-org/runelink/issues/145), [#179](https://github.com/runelink-org/runelink/issues/179), and [#185](https://github.com/runelink-org/runelink/issues/185)
