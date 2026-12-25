@@ -7,7 +7,7 @@ Nothing here is a confirmed decision yet.
 ## Recommendations
 
 - **Start with T3 Code, as a bridge.** It signs in to an existing host as a bot user and talks through DMs, so its first version needs no changes to core and no adapter host.
-- **Then make hosts and servers private.** Email and Signal can't safely hold real data until this exists.
+- **Then make hosts private.** Servers already can be. Email and Signal hosts also need limits on who can use them.
 - **Build adapter hosts as forks of `runelink-server`**, following the [direction in the architecture](architecture.md#direction). Core doesn't provide extension points for them.
 - **Don't build the composable data layer ([#32](https://github.com/runelink-org/runelink/issues/32)) for these.** None of them needs it. Email and Signal both work best with the normal database as a synced copy.
 
@@ -15,7 +15,7 @@ Nothing here is a confirmed decision yet.
 
 | Need | Email | Signal | T3 Code bridge |
 | --- | --- | --- | --- |
-| Private servers ([#36](https://github.com/runelink-org/runelink/issues/36)) | First version | No, it uses only DMs | Before using server channels |
+| Private servers ([#36](https://github.com/runelink-org/runelink/issues/36), done) | First version | No, it uses only DMs | Before using server channels |
 | Limits on signup, listing users, and creating DMs (related to [#44](https://github.com/runelink-org/runelink/issues/44)) | First version | First version | No |
 | Acting on changes before they are stored, in the fork | For sending | First version | No |
 | Message times set by the host | First version | For history | No |
@@ -37,7 +37,7 @@ The two plans differ on where the first goes. Email records an outgoing message 
 ## Order
 
 1. T3 Code bridge, in DMs.
-2. Display names (#20), private servers (#36), and limits on who can use a host.
+2. Display names (#20) and limits on who can use a host.
 3. Email, reading only at first.
 4. Signal.
 

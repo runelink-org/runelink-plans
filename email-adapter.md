@@ -14,7 +14,7 @@ Nothing here is a confirmed decision yet. Claims are from the linked sources or 
 - **Storage:** keep the normal Postgres database as a bounded synced copy. The mailbox stays authoritative for mail.
 - **Read state:** start with today's per-user positions and show the mailbox's `\Seen` in metadata. Then add an opt-in, shared read state that the owning host keeps.
 - **Sending:** messages in a post are internal notes unless they explicitly ask to be sent. Only listed users may send, and agents write drafts by default.
-- **Blocker:** no real mailbox should be connected to a host that others can reach until the core has private servers. Today any user on any host can join any server and list its members.
+- **Privacy:** the mailbox's server is private and not discoverable, and its users join with invites ([#36](https://github.com/runelink-org/runelink/issues/36)).
 
 ## Mailbox access
 
@@ -176,10 +176,7 @@ None of these were built or run.
 
 Ordered by how much they block. Paths are in `runelink-server/src/`.
 
-1. **Private servers (#36). Blocks any real mailbox.**
-    - `ops/memberships.rs`, `auth::upsert_base` lets any user join any server as a member.
-    - `ServersGetAll`, `MembershipsGetMembersByServer`, and `UsersGetAll` have no authorization in `ws/handlers/client.rs` or `ws/handlers/federation.rs`. `GET /users` has none either. `UsersGetAll` would list everyone the mailbox has corresponded with.
-    - The adapter could patch these itself, but every adapter needs the same fix.
+1. **Private servers (#36). Done.** Only members and host admins can look up a private server, joining one takes an invite, and only host admins can list a host's users, who here include everyone the mailbox has corresponded with.
 2. **Changes in the fork.** These stay in the adapter's fork rather than in core.
     - A step inside the transaction that can refuse a change or record work with it. It belongs before the commit in `actors/channel.rs`, `execute`, for messages, and in `actors/server.rs`, `apply`, for threads. Sending an email must be recorded with its message, or a crash loses it.
     - Background tasks with `AppState`, started in `main.rs`, and the adapter's own migrations.
@@ -194,7 +191,7 @@ Ordered by how much they block. Paths are in `runelink-server/src/`.
 
 Smaller points:
 
-- Joining the configured users to the mailbox's server relies on home hosts accepting memberships nobody asked for. Fixing #79 needs invitations first.
+- Home hosts only accept memberships that their users asked for (#79). The adapter gives each configured user on another host an invite for that user, rather than adding them itself.
 - Changing only a message's metadata sets `edited_at`, so delivery status on a message would show it as edited. The adapter can keep the status on the thread instead.
 - Missed updates aren't retried (#88), so clients can miss mail until they reload.
 - A large import sends each new post to every member. Import before adding members.

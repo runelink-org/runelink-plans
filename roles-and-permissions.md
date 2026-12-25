@@ -27,7 +27,7 @@ It takes four new columns, no new tables, and no data backfill. With the default
 - `read` is needed for the other three. A list that names a role without `read` gives it nothing.
 - Authors can always delete their own messages, even after leaving, as today.
 - Threads aren't in the category tree. They use their parent channel's lists and have none of their own.
-- These stay admin-only: editing and deleting the server, adding and removing members, and changing roles and lists. Users can still join and leave by themselves. [#36](https://github.com/runelink-org/runelink/issues/36) can add `invite` and `ban` as server-wide lists.
+- These stay admin-only: editing and deleting the server, removing members, managing invites and bans, and changing roles and lists. Users can still join and leave by themselves, with an invite if the server is private. `invite` and `ban` can become server-wide lists.
 - Host admins keep their current access to servers on their own host.
 
 ### Roles
@@ -83,7 +83,7 @@ The harness user is the admin.
 - The responder sees `#bash` and nothing else, so it can't read execution channels.
 - The agent can edit its memory messages but can't rename or delete the memory channels. It can organize everything in Notes, including renaming Notes itself, so the harness should refer to channels by ID.
 - This assumes the harness user writes the execution channels. If agents do, `send` there is `agent`.
-- **Don't use `member` for `read` in these servers.** Today anyone who knows a server's ID can join it, and hosts list their servers publicly. Naming roles keeps new joiners out without waiting for #36.
+- **Don't use `member` for `read` in these servers** unless they are private, since anyone can join a public one. Naming roles keeps new joiners out.
 
 ### Compared to Discord
 
@@ -141,7 +141,7 @@ For peer hosts, the federation update envelope gains `audience`: the names of th
 - **Bandwidth:** a name takes about 15 bytes of JSON. The worst case is a large server that hides most channels behind a "verified" role. With 2,000 readers on one home host, each message to that host grows from about 0.6 KB to 30 KB. If 200 of them are online, that home host already sends out 120 KB for the message, so the names add about a quarter to the total. At one message per second it is 30 KB/s to that host. These are estimates, not measurements.
 - **If that becomes a problem:** give each distinct audience an ID, and send its names only the first time a connection uses it. A changed audience gets a new ID, so nothing goes stale. This isn't worth building now.
 - **What a home host learns:** which of its own users can read a channel, which it needs in order to deliver, and nothing about other hosts' readers. It also relays role titles, lists, and members' roles, which every member can see.
-- **Failures:** a home host that misses updates can't leak, because each update carries its own audience. With mirrored permissions, a missed change would keep sending private messages to someone who lost access.
+- **Failures:** a home host that misses updates can't leak restricted channels, because each of their updates carries its own audience. Other channels name nobody, so they rely on the lists of members that start each connection between hosts, which make home hosts forget members who were removed. With mirrored permissions, a missed change would keep sending private messages to someone who lost access.
 
 I recommend naming the audience.
 
@@ -168,7 +168,7 @@ A list change in a large server makes many clients refetch at once. It is rare, 
 - **`ServerChannel`** gains `access`, its own lists, and `inherited_access`, the nearest lists from its categories. Both are omitted when empty. Clients resolve a permission as own, then inherited, then the server's, without needing categories they can't see.
 - **`PUT /servers/{host}/{id}/access`** replaces the server's roles and lists together, guarded by the server's `updated_at`. This avoids separate requests for creating, editing, and deleting roles, and sets up a server's roles in one request.
 - **Creating and updating channels** accept `access`, for admins only.
-- **Memberships** gain `role_ids`. Admins set them when adding a member, or with the member PATCH from [#170](https://github.com/runelink-org/runelink/issues/170). That needs to land first, since joining again today overwrites the member's role.
+- **Memberships** gain `role_ids`. Admins set them with the member PATCH from [#170](https://github.com/runelink-org/runelink/issues/170).
 - **New updates:** `server_access_updated`, with the roles and lists, and `readable_channels_changed`.
 - **The federation envelope** gains `audience`. Every capability that can carry it needs a new version, because an older home host would ignore it and send restricted updates to everyone.
 - **Both SDKs** get the types, requests, and updates, plus one `can(permission)` helper so that clients don't each write the rule.
@@ -193,7 +193,7 @@ An example channel with its own `send` list, in a category with its own `read` l
 
 ## Implementation steps
 
-Sizes are rough changed lines, including tests. Read marks (#195), forums (#196), and #170 should land first, since they change the same files. #116 helps but isn't required.
+Sizes are rough changed lines, including tests. Read marks (#195) and forums (#196) should land first, since they change the same files. #116 helps but isn't required.
 
 | Step | Work | Lines |
 | --- | --- | --- |

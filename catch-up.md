@@ -156,6 +156,8 @@ Clients then do what they do after a reconnect, for that host only. Presence alr
 
 ### Peers' caches
 
+Removals are already covered: each connection between hosts starts with `server_members_listed` and `dm_members_listed`, the receiving host's users in the sender's servers and DM channels, and the receiver forgets cached memberships that aren't in them. What follows would also add missing memberships and refresh stale ones.
+
 After a reconnect, the home host sends the owning host the memberships it has cached there. The owning host runs each server and DM channel through its actor, which writes nothing and sends that peer the usual updates: `membership_upserted` for each of the peer's members, and `membership_deleted`, `server_deleted`, or their DM equivalents for cached entries that are gone.
 
 Because the actor sends them, they are in order with live changes, and the peer applies them with the code it already has. The cost is about one query for each shared server or DM channel per reconnect. This covers the main case of #47. Removing records of deleted users stays with #55.

@@ -20,7 +20,7 @@ Nothing here is a confirmed decision yet. Research was done on 2026-12-24 agains
 Three findings shape the rest:
 
 - **The bridge needs no core changes if it uses DMs.** It only makes outbound connections, so it also avoids private networking ([#145](https://github.com/runelink-org/runelink/issues/145)) entirely.
-- **Any server on a host can be read by anyone who can use that host** ([#36](https://github.com/runelink-org/runelink/issues/36)). Agent output must not go into server channels on `runelink.chat` until that is fixed.
+- **Server channels need a private server** ([#36](https://github.com/runelink-org/runelink/issues/36)), since anyone can join a public one and read agent output there.
 - **T3 Code can't limit a credential to some projects.** The bridge's credential can read every thread in the environment, so the bridge itself must enforce which projects are exposed.
 
 ## Is an adapter host needed?
@@ -181,7 +181,7 @@ The first version, in DMs, needs **nothing**. The rest is ordered by how much it
 
 | Need | Today | Change | Blocks |
 | --- | --- | --- | --- |
-| **1. Private servers** | `ops/memberships.rs`, `auth::upsert_base` lets any user join any server. `ops/servers.rs::get_all` lists every server without authentication. | [#36](https://github.com/runelink-org/runelink/issues/36): invites, and private servers hidden from others | Any use of server channels |
+| **1. Private servers** | Done in [#36](https://github.com/runelink-org/runelink/issues/36) | None | Nothing now |
 | **2. Adding people to a thread** | `ops/threads.rs::join` only lets users join themselves, and replies notify only those who joined. A bot can't bring the owner into a thread it opens. | Let a thread's creator add members of the server, or have mentions do it ([#42](https://github.com/runelink-org/runelink/issues/42)) | Posts |
 | **3. Channel permissions** | `ServerRole` has only `Member` and `Admin`. Any member can post anywhere. | [#31](https://github.com/runelink-org/runelink/issues/31): who can read, post, and open threads per channel | Collaborators. The bridge can ignore people meanwhile. |
 | **4. Catching up** | Clients refetch after reconnecting. Edits and deletes made meanwhile are missed, and a dead connection isn't noticed. | [#88](https://github.com/runelink-org/runelink/issues/88), and [#150](https://github.com/runelink-org/runelink/issues/150) in `runelink-client/src/ws/` | Reliability |
