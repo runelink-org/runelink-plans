@@ -27,14 +27,17 @@ The fork's README describes how it behaves. These choices are new, or replace wh
 - **Sent emails** are those in the folder of sent emails. Others that claim to be from the mailbox's own address are shown as `Unverified`.
 - **Late emails** get the time of the newest message before them, since clients read in order.
 - **Nothing counts as deleted while a folder or email can't be read,** for up to a day, since it may have moved there.
-- **Quoted text** is only left out if it is at the end of a reply and one other email in the post has all of it.
+- **Quoted text** is only left out if it is at the end of a reply and another email in the post starts with all of it.
 - **HTML** is turned into text by the fork's own small converter on `html5ever` instead of `html2text`, to limit the time, memory, and output of crafted emails.
 - **Spoofing:** only the DMARC result is kept, since SPF and DKIM alone don't say whether the address in `From` is real. It needs `authserv_id` in the config.
 - **Messages are notes by default.** One is only sent if its metadata has an `action`, 10 seconds after its last change so that it can be undone.
 - **Delivery status** is in the message's own metadata, changed in the database so that the message doesn't show as edited.
 - **Nothing is sent twice.** An email whose sending was interrupted gets the status `unknown` until it turns up in the folder of sent emails.
+- **Later emails in a post wait** until earlier ones were sent, since they go to the same people by default, and those can still be changed.
+- **`References` only names the parent,** which is enough for clients to group a chain.
 - **Those who aren't listed as senders** can only save drafts. That covers agents, which need no rule of their own.
 - **Any member can close a post,** which archives its emails, until hosts have finer permissions (#31).
+- **Folders aren't created,** and moving emails needs `UID MOVE`. iCloud doesn't list `MOVE`, but reportedly supports it.
 
 Not built: BCC, search of older email, a way to disconnect a mailbox that deletes its data, encrypted credentials (they are read from a file), and OAuth.
 
