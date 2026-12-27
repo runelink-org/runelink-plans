@@ -154,7 +154,7 @@ The first five items are needed for the first version. Item 2 stays in the adapt
 | **9. Describing a host** | Capabilities apply to a whole connection, and nothing says a host is an adapter. | A host description that clients can show, such as "Signal, not end-to-end encrypted here", and which actions a channel supports. |
 | **10. Private hosts** | Home hosts fetch the adapter's keys from its public address, and public hosts refuse private ones (`PeerPolicy`). | [#145](https://github.com/runelink-org/runelink/issues/145), so that a home machine doesn't need a public HTTPS address. |
 
-- **Attachments** need #9. Each participant's home host stores its own users' uploads, so the adapter must read the person's files from their home host. It can probably ask on behalf of the contact, who is also a participant *(inferred)*. Group DMs work the same way.
+- **Attachments** need #9. Everyone's uploads to a DM channel are stored on its owning host. When that isn't the adapter, it must read the files from that host. It can probably ask on behalf of the contact, who is also a participant *(inferred)*. Group DMs work the same way.
 - **Smaller gaps:** contacts always look offline, since Signal has no presence and nothing means "unknown". Updates to a home host that is down are dropped ([#88](https://github.com/runelink-org/runelink/issues/88)), though clients can still fetch the messages.
 - The full composable data layer ([#32](https://github.com/runelink-org/runelink/issues/32)) **isn't needed.** Signal can't be queried for old messages, so the adapter needs its own database anyway.
 

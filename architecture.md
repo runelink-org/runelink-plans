@@ -29,7 +29,7 @@ Runelink itself is the protocol: a collection of capabilities. Host implementati
 - **Peer host:** another host participating in federation.
 - **Resource names:** code and the protocol name a resource itself `server`, its bare ID `server_id` (`serverId` in camelCase code), and a reference of its host and ID `server_ref` (`serverRef`), and likewise for other kinds of resources. Bare IDs are only used where the host is implied.
 - **Underlying channel:** a minimal protocol resource with a stable ID and no presentation metadata. `text_channels` contain messages; `voice_channels` contain calls and call events.
-- **Asset store:** a resource that holds assets, comparable to a small drive. Like underlying channels, it has a stable ID and belongs to a presentation channel, though a DM's asset stores may be on other hosts than the DM channel.
+- **Asset store:** a resource that holds assets, comparable to a small drive. Like underlying channels, it has a stable ID and belongs to a presentation channel on the same host.
 - **Presentation channel:** a resource that gives underlying channels and asset stores ownership and presentation. `server_channels` form a server's category tree, and `dm_channels` represent one-to-one and group DMs.
 
 ## Ownership and federation
@@ -69,8 +69,8 @@ As decided in [#37](https://github.com/runelink-org/runelink/issues/37) and bein
 - Text channels and voice channels are separate underlying resources with separate IDs.
 - Server channels have a `kind`. The initial kinds are `text` and `category`; server voice channels will be added as a `voice` kind that owns an underlying voice channel.
 - Each DM channel owns both an underlying text channel and an underlying voice channel. One-to-one and group calls therefore take place in the DM channel's voice channel.
-- Each server text channel owns an asset store on its server's host. Other server channel kinds may own asset stores later if needed.
-- A DM channel has an asset store on each participant's home host, which by default holds that host's users' uploads to the DM. Each host then stores and pays for its own users' uploads, while the DM channel's owning host holds the messages that reference them.
+- Each server channel owns an asset store, except for categories. Threads and forum posts use the store of their parent channel.
+- Each DM channel owns an asset store on its owning host, which stores and pays for every participant's uploads.
 - Underlying channels and asset stores are resources in their own right rather than parts of their owning presentation channel.
 - Server channel IDs remain stable regardless of their position in the category tree.
 - Categories may be nested to arbitrary depth. Presentation limits are the responsibility of clients, not the protocol.

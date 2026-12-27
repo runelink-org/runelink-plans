@@ -6,8 +6,9 @@ This plan records the direction for integrated asset storage, delivery, and medi
 
 - Asset management is integrated into the core host and client experience, closer to Matrix's media repository than optional XMPP extensions. Basic attachments must work on a fresh host without configuring an external service.
 - Storage backends implement a common server-side Rust trait, so new backends are easy to add. Local filesystem storage is the default backend and works without manual configuration. A host may instead configure another supported backend, initially S3-compatible object storage. Configuring a backend should be simple and must not change asset IDs or client behavior.
-- Every asset belongs to an [asset store](architecture.md#terminology). Initially, only server text channels and DM channels have asset stores. **The asset store's owning host owns and pays for its assets**, including uploads by remote users.
-- A server text channel has one asset store, owned by its server's host. A DM channel instead has an asset store on each participant's home host, which by default holds that host's users' uploads to the DM. A host's DM asset store keeps serving its assets after its users leave the DM.
+- Every asset belongs to an [asset store](architecture.md#terminology). **The asset store's owning host owns and pays for its assets**, including uploads by remote users.
+- Every server channel except categories has one asset store, and so does every DM channel, always on the channel's owning host. That host already knows who the members are, so it checks access without asking other hosts.
+- Threads and forum posts use the store of their parent channel. A document channel's store holds the images in its text, so they follow the document's permissions and are deleted with it.
 - Access to an asset follows the permissions of its asset store. Asset store permissions are similar to message permissions but separate from them, so a user may, for example, be allowed to send messages without being allowed to upload assets.
 - Asset store permissions are evaluated in the context of the owning channel or DM, just as channels inherit their category's permissions, even though the data model keeps asset stores separate.
 - Referencing an asset never grants access to it. Users who cannot read the asset store see a referenced asset as private or unauthorized, just as they would a referenced message from a channel they cannot read.
@@ -21,6 +22,8 @@ This plan records the direction for integrated asset storage, delivery, and medi
 - Every backend, including local storage, returns compatible signed URLs for uploads and downloads. The storage abstraction exists only on the server; clients use signed URLs the same way regardless of which backend, host endpoint, or CDN they point to.
 - Assets are first-class resources and may exist independently of messages. Their metadata is **global to the asset**, never per-message or per-use.
 - Uploading an asset is separate from referencing it. An asset uploaded as an attachment records its uploading message in a host-managed field, and the uploading message references it the same way any other message could. The field may be backfilled after the message is published; the exact order depends on upload implementation details. Clients derive presentation differences between the uploading message and other references from that metadata, not from how the reference is made.
+- **Messages have an ordered list of attachments,** stored with the message as a JSON list of asset IDs. The IDs have no host, since attachments are always on the message's host, in the asset store of its channel. The host fills in each attachment's name, type, and size when it reads the message, as it does for reply previews, so they are never stale. A table of references would mainly help find every message that uses an asset, which isn't needed.
+- **Documents reference images inside their Markdown text** instead of having a list. Messages could use the same syntax later.
 - Apart from the uploading message, assets do not record which messages reference them; references are tracked on the messages' side.
 - Assets are not tied to their asset store, and asset stores are not tied to their owning resource, so either can be moved later without changing IDs. Moving an asset to another host copies it into a new asset with a new ID.
 - Standard metadata includes MIME type, description, and alt text, plus a generic JSON object for arbitrary custom metadata. Prefer the name `custom`; the exact name is not finalized.
@@ -81,7 +84,7 @@ The model must support the following responsibilities without committing to inte
 2. The owning host checks asset store permissions and quotas and returns transfer instructions with expiry and required headers.
 3. Transfer directly using the signed URLs returned by the owning host's configured storage backend, such as presigned object-storage operations or the owning host's upload endpoint for local storage. This applies to remote users as well.
 4. Complete through the same application request path. Verify object existence, size, digest, session ownership, and actual stored content. Apply or verify required metadata normalization before publishing the immutable original.
-5. Publish the asset in its asset store once its original is ready. Messages, including the one it was uploaded with, may then reference it. Derivative generation can continue after publication.
+5. Publish the asset in its asset store once its original is ready. Messages in the store's channel, including the one it was uploaded with, may then reference it. Derivative generation can continue after publication.
 
 - Make allocation, completion, and message publication idempotent. Use unique object keys and prevent a reusable upload capability from modifying published bytes, including after completion.
 - Support resumable uploads with every backend, using multipart or equivalent operations where external storage provides them. Transfer state must survive interrupted connections without requiring movie-sized files to restart from zero.
@@ -128,7 +131,8 @@ The model must support the following responsibilities without committing to inte
 - Keep incomplete-upload expiry separate from asset retention. **An asset without a message reference is not an abandoned asset.**
 - Assets are retained indefinitely by default. Retention configuration may be added after the initial implementation.
 - By default, deleting the message an asset was uploaded with also deletes the asset. Configuration for this behavior may be added after the initial implementation.
-- Deleting the channel or DM that owns an asset store deletes the store and its assets by default. Other configurable options may be considered later.
+- Deleting the channel or DM that owns an asset store deletes the store and its assets by default. Deleting a thread deletes the assets uploaded with its messages, as deleting those messages would. Other configurable options may be considered later.
+- Removing an image from a document's text doesn't delete the asset, which stays until the document channel is deleted or someone deletes it.
 - Define retention, deletion, quarantine, reference removal, and tombstones explicitly. Garbage collection must respect asset store retention and must not infer abandonment from message references.
 - Original retention follows the asset lifecycle, not any single message reference. Do not discard the normalized original merely because derivatives are ready. Pre-normalization uploads and obsolete generated outputs have separate cleanup policies.
 - Copying an asset into another asset store creates a new asset, which may reuse verified bytes internally when both stores are on the same host. Exact copying, moving, and retention semantics remain open.
@@ -151,15 +155,15 @@ The generic-file release may serve originals as its only download. Its access co
 - Decide whether original access can be restricted separately from preview or default-download access.
 - Before shipping normalized media downloads, settle processing profiles, eager versus on-demand generation, and retirement of obsolete outputs.
 - Choose intermediate media structures and database granularity during media-specific implementation, informed by performance measurements.
-- Decide how a DM asset store's host authorizes access against the DM's participants, which the DM channel's owning host is authoritative for: by asking the owning host, or by keeping a synced copy of the participants, which participants' home hosts may already hold for DM updates.
+- Choose the syntax for referencing an asset in Markdown, which documents need for their images.
 
 ### Deferred
 
 - The exact set of asset store permissions.
 - Retention configuration and configurable asset behavior when the uploading message is deleted.
-- Asset stores for server channel kinds other than text.
+- An asset store for a whole server, such as for its icon and emoji. Document images don't use one, since everyone in the server could then see the images of private documents.
 - Moving assets between asset stores.
-- Configurable asset ownership. Users should not always have to store their uploads on their own home host. Each host configures which uploads it accepts into its asset stores, such as from which users or hosts, with its own rate limits and quotas. This depends on general rate limiting.
+- Configurable asset ownership, such as storing a participant's DM uploads on their own home host. Attachments would then need to name their host. Each host configures which uploads it accepts into its asset stores, such as from which users or hosts, with its own rate limits and quotas. This depends on general rate limiting.
 - Profile pictures, server icons, emoji, and similar assets. Hosts or servers will likely have separate stores for these, possibly with different permission or signing systems.
 
 ## Prior art

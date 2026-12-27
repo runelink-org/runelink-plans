@@ -160,7 +160,7 @@ Until C exists, someone who hasn't replied in or joined a post gets no unread st
 
 - **Bodies:** use the plain text part, or convert the HTML to text. Never store HTML in the message or render it in a client. Markdown output can come later if messages support it.
 - **Quoted text:** hide it when the quoted email is already in the post. Keep it otherwise, since it may be the only copy. Signatures stay, because removing them is guesswork.
-- **Attachments:** list each one's name, type, and size in metadata at first. Once #9 exists, store them as assets, including inline images. The assets plan only gives stores to server text channels, so forums need one too.
+- **Attachments:** list each one's name, type, and size in metadata at first. Once #9 exists, store them as assets, including inline images. Posts use their forum's asset store.
 - **Metadata limit:** 64 KiB per message. Keep only the headers in use, and shorten very long recipient lists.
 
 ## Storage
@@ -231,7 +231,7 @@ The adapter doesn't need the composable data layer, moving threads, or merging t
 1. **Read-only inbox, self-hosted.** One mailbox from the config, IMAP with an app password, 90 days of history, new mail as it arrives, open and closed from the mailbox, `\Seen` and attachment names in metadata. Needs items 1 to 3, or a host reachable only by its own users. This is the smallest useful version: agents can already read and triage mail.
 2. **Replies and closing.** Listed users send replies and new emails, agents' emails go to Drafts, and closing archives.
 3. **Shared read state** in the core, synced both ways with `\Seen`.
-4. **Attachments** once #9 supports forums.
+4. **Attachments** once #9 is done.
 5. **Several mailboxes and OAuth.** Users connect their own mailbox through a web page, starting with Microsoft and Fastmail. Hosted Gmail depends on the questions below.
 
 ## Open questions
