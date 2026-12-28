@@ -4,6 +4,29 @@ This plan records the research and recommendations for an adapter host that lets
 
 Phases 1 and 2 are built in the fork [runelink-email](https://github.com/runelink-org/runelink-email), as [#1](https://github.com/runelink-org/runelink-email/pull/1) and [#2](https://github.com/runelink-org/runelink-email/pull/2). [#3](https://github.com/runelink-org/runelink-email/pull/3) lets users set their mailboxes up in the app. They are open for review. [What was built](#what-was-built) lists where they differ from the rest of this plan, which is otherwise still a proposal. Claims are from the linked sources or from reading the core at `16e2358` on `feat/question-channels` unless marked **(inferred)**. Provider rules were read in December 2026 and change often, so recheck them before building.
 
+Whether this should be an adapter host at all is open again. See [Bot or adapter host](#bot-or-adapter-host).
+
+## Bot or adapter host
+
+**Open.** This plan assumed an adapter host and never compared it with a bot that has admin privileges in a normal server. Email may work better as [a bot](integrations.md#bots-or-adapter-hosts), even though the open pull requests might then have to be redone.
+
+| | Adapter host (built) | Bot |
+| --- | --- | --- |
+| To run | A fork of `runelink-server` to keep merging, with its own host name and Postgres | A program with a small database of its own, using a server on an existing host |
+| Where email is stored | On the adapter's host | On the host of the server, whose operator can read it |
+| Senders | Users of the adapter's host | The bot is the author, with the sender in metadata, unless core lets bots set a displayed author |
+| Times | When the email arrived | When the bot posted it, with the email's date in metadata, unless core lets bots set a displayed time |
+| Sent emails | Edits and deletes are refused | Can't be refused by the bot. [#218](https://github.com/runelink-org/runelink/issues/218) would partly cover this |
+| Delivery status | In the message's own metadata | In a reply or the thread's metadata |
+| Passwords | Taken out of the settings document when it is saved | In the bot's config, since it can't take them out before the document is stored |
+| Missed events | Recorded in the same transaction | The bot looks for unhandled messages and closed posts when it starts ([#88](https://github.com/runelink-org/runelink/issues/88)) |
+
+If it becomes a bot, the code for IMAP, parsing, and HTML should carry over almost unchanged (about 1,500 lines without tests). Syncing, posting, sending, and settings (about 2,500 lines) would be reworked around `runelink-client` and the bot's own database, with much of the same logic.
+
+The main question is whether emails may show the bot as their author at first. If not, core needs displayed authors before email can move.
+
+The rest of this plan describes the adapter host.
+
 ## Recommendations
 
 - **Access:** act as a mail client over IMAP and SMTP submission. Add provider APIs only if a provider forces it.
@@ -236,6 +259,7 @@ The adapter doesn't need the composable data layer, moving threads, or merging t
 
 ## Open questions
 
+- **Should this be a bot instead of an adapter host?** See [above](#bot-or-adapter-host).
 - **Should messages be notes or emails by default?** They are notes for now, since an email can't be unsent. The cost is that sending needs client support for the `email` metadata, which the web client lacks. The alternative is a per-mailbox setting.
 - **Is shared read state (design C) worth adding to the core?** It would also suit shared support inboxes. Otherwise unread state stays per user and won't match other mail clients.
 - **Is self-hosted only acceptable for Gmail at first?** The alternatives are an unverified app limited to 100 users, or paying for a yearly assessment. How do you read Google's AI terms for agents?

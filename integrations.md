@@ -1,8 +1,32 @@
-# Adapters
+# Integrations
 
-This compares what the planned [email](email-adapter.md), [Signal](signal-adapter.md), and [T3 Code](t3-code-adapter.md) adapters need from Runelink, so that work they share is designed once. Details, code paths, and sources are in each plan. Shared terminology is defined in [Runelink architecture](architecture.md).
+Integrations connect Runelink to external systems. Some are bots on a normal host, and others are adapter hosts, which are hosts of their own.
 
-Nothing here is a confirmed decision yet.
+This compares what the planned [email](email-adapter.md), [Signal](signal-adapter.md), and [T3 Code](t3-code-adapter.md) integrations need from Runelink, so that work they share is designed once. Details, code paths, and sources are in each plan. Shared terminology is defined in [Runelink architecture](architecture.md).
+
+Nothing here is a confirmed decision yet. In particular, which of these should be adapter hosts at all is [being reconsidered](#bots-or-adapter-hosts), and the sections after that one were written before it.
+
+## Bots or adapter hosts
+
+**Open.** These were all called adapters at first, but many may only need automations that a bot with server or host admin privileges can do, without a host of their own. Others may have to be adapter hosts, and Signal is probably one of those. Email may not be, so how it was built is worth rethinking, even though its open pull requests might have to be redone.
+
+A possible test is whether people outside Runelink need to be real users in it, mainly so that they can be in DMs:
+
+| Integration | Likely type | Why |
+| --- | --- | --- |
+| Canvas ([#266](https://github.com/runelink-org/runelink/issues/266)) | Bot | It mostly posts updates to a server |
+| T3 Code ([#198](https://github.com/runelink-org/runelink/issues/198)) | Bot | [Its plan](t3-code-adapter.md) already starts with a bridge that signs in as a bot |
+| Email ([#173](https://github.com/runelink-org/runelink/issues/173)) | Bot, or the adapter host that was built | A mailbox maps to a forum, not DMs. See [the comparison](email-adapter.md#bot-or-adapter-host) |
+| Signal ([#197](https://github.com/runelink-org/runelink/issues/197)) | Adapter host | A one-to-one DM can only be owned by the home host of one of its two users, and contacts have no other home host |
+| Phone number ([#174](https://github.com/runelink-org/runelink/issues/174)) | Probably an adapter host | Texts are DMs too |
+
+What bots would need:
+
+- **Privileges:** server admin is probably enough. Host admin would expose the whole host if the bot's credentials leaked, so use it only where something requires it.
+- **Displayed author and time:** a bot is the author of everything it posts, at the time it posts it. Core could let trusted bots set a displayed author and time, which email and Canvas could both use. Until then, those go in the message's text or metadata.
+- **Catching up:** a bot must find what it missed while offline ([#88](https://github.com/runelink-org/runelink/issues/88)).
+
+Canvas could be a small first test of this before changing email, if schools give students access to its API.
 
 ## Recommendations
 
@@ -43,5 +67,6 @@ The two plans differ on where the first goes. Email records an outgoing message 
 
 ## Open questions
 
+- Which of these should be bots instead of adapter hosts? See [above](#bots-or-adapter-hosts).
 - Is a failed send after the message appears acceptable, in exchange for using the same approach in both forks?
 - Should read state that an owning host shares between users be part of core? Email needs it for people and agents working from one inbox.

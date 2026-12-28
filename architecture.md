@@ -8,7 +8,7 @@ This document records the shared terminology and architecture that Runelink plan
 - [AI agent harness](ai-agent-harness.md)
 - [Catch-up after disconnects](catch-up.md) (proposed)
 - [Roles and permissions](roles-and-permissions.md) (proposed)
-- [Adapters](adapters.md) (proposed): [email](email-adapter.md), [Signal](signal-adapter.md), and [T3 Code](t3-code-adapter.md)
+- [Integrations](integrations.md) (proposed): [email](email-adapter.md), [Signal](signal-adapter.md), and [T3 Code](t3-code-adapter.md)
 
 ## Direction
 
@@ -18,6 +18,7 @@ Runelink itself is the protocol: a collection of capabilities. Host implementati
 
 - A host doesn't have to support every capability. Many adapters will support only some, such as those for reading.
 - Adapters and other specialized hosts are forks of `runelink-server`, or separate implementations, that can change or remove anything behind the protocol. Core doesn't need extension points for them, since AI agents can do most of the work of merging upstream changes.
+- Not every integration with an external system needs an adapter host. Which ones could be bots with admin privileges on a normal host is [open](integrations.md#bots-or-adapter-hosts).
 - Clients learn what a user can do from permissions ([#31](https://github.com/runelink-org/runelink/issues/31)), not from the capabilities of the resource's host. For example, a client shows no message input to a user who can't send in a channel.
 
 ## Terminology
