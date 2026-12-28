@@ -61,7 +61,7 @@ The wire format does change between releases: `main` already has an event log ID
 
 **Resuming without losing or repeating messages**
 
-- The bridge keeps a small SQLite database: the T3 thread for each conversation, the last Runelink message handled, the event cursor, and pending confirmations.
+- The bridge keeps a small SQLite database: the T3 thread for each conversation, the last Runelink message handled, the event cursor, and pending confirmations. This is little enough that it could be [stored in Runelink](integrations.md#storage) instead, such as in a JSON document in a private server for the bridge.
 - From Runelink to T3: after reconnecting, page through messages after the last one handled. Use the Runelink message ID as the `clientRequestId`.
 - From T3 to Runelink: derive the message's `idempotency_key` from the run or request ID.
 

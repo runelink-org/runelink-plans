@@ -12,8 +12,9 @@ Whether this should be an adapter host at all is open again. See [Bot or adapter
 
 | | Adapter host (built) | Bot |
 | --- | --- | --- |
-| To run | A fork of `runelink-server` to keep merging, with its own host name and Postgres | A program with a small database of its own, using a server on an existing host |
+| To run | A fork of `runelink-server` to keep merging, with its own host name and Postgres | A program that uses a server on an existing host, maybe with a small database of its own |
 | Where email is stored | On the adapter's host | On the host of the server, whose operator can read it |
+| Sync state | In its own tables, changed together with messages | In [Runelink itself](integrations.md#storage) where it fits, each part saved on its own |
 | Senders | Users of the adapter's host | The bot is the author, with the sender in metadata, unless core lets bots set a displayed author |
 | Times | When the email arrived | When the bot posted it, with the email's date in metadata, unless core lets bots set a displayed time |
 | Sent emails | Edits and deletes are refused | Can't be refused by the bot. [#218](https://github.com/runelink-org/runelink/issues/218) would partly cover this |
@@ -21,7 +22,15 @@ Whether this should be an adapter host at all is open again. See [Bot or adapter
 | Passwords | Taken out of the settings document when it is saved | In the bot's config, since it can't take them out before the document is stored |
 | Missed events | Recorded in the same transaction | The bot looks for unhandled messages and closed posts when it starts ([#88](https://github.com/runelink-org/runelink/issues/88)) |
 
-If it becomes a bot, the code for IMAP, parsing, and HTML should carry over almost unchanged (about 1,500 lines without tests). Syncing, posting, sending, and settings (about 2,500 lines) would be reworked around `runelink-client` and the bot's own database, with much of the same logic.
+If it becomes a bot, the code for IMAP, parsing, and HTML should carry over almost unchanged (about 1,500 lines without tests). Syncing, posting, sending, and settings (about 2,500 lines) would be reworked around `runelink-client`, with much of the same logic.
+
+Most of what the fork's tables hold could be stored in Runelink instead:
+
+- **Mailboxes and folders:** a document with JSON.
+- **Which email a message is,** such as its `Message-ID`, references, and copies in folders: the metadata of the message or thread.
+- **Emails being sent:** a text channel with a JSON message for each. The attempt must be saved before the email is sent, so that nothing is sent twice.
+
+The bot would look emails up by `Message-ID` or folder in an index that it builds in memory when it starts, which has to stay practical for a large mailbox. If it doesn't, that favors a small database, or keeping the adapter host.
 
 The main question is whether emails may show the bot as their author at first. If not, core needs displayed authors before email can move.
 
