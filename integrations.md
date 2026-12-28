@@ -42,8 +42,10 @@ Secrets such as passwords stay in the bot's config either way, since the host's 
 
 ### What bots would need
 
+Bots are only a use of regular users, not a separate kind of user. Anything core adds for them should be something that any user with permission can do.
+
 - **Privileges:** server admin is probably enough. Host admin would expose the whole host if the bot's credentials leaked, so use it only where something requires it.
-- **Displayed author and time:** a bot is the author of everything it posts, at the time it posts it. Core could let trusted bots set a displayed author and time, which email and Canvas could both use. Until then, those go in the message's text or metadata.
+- **Displayed author and time:** a bot is the author of everything it posts, at the time it posts it. Core could let users with permission set a displayed author and time ([#267](https://github.com/runelink-org/runelink/issues/267)), which email and Canvas could both use. Until then, those go in the message's text or metadata.
 - **Catching up:** a bot must find what it missed while offline ([#88](https://github.com/runelink-org/runelink/issues/88)).
 
 Canvas could be a small first test of this before changing email, if schools give students access to its API.

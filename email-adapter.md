@@ -15,8 +15,8 @@ Whether this should be an adapter host at all is open again. See [Bot or adapter
 | To run | A fork of `runelink-server` to keep merging, with its own host name and Postgres | A program that uses a server on an existing host, maybe with a small database of its own |
 | Where email is stored | On the adapter's host | On the host of the server, whose operator can read it |
 | Sync state | In its own tables, changed together with messages | In [Runelink itself](integrations.md#storage) where it fits, each part saved on its own |
-| Senders | Users of the adapter's host | The bot is the author, with the sender in metadata, unless core lets bots set a displayed author |
-| Times | When the email arrived | When the bot posted it, with the email's date in metadata, unless core lets bots set a displayed time |
+| Senders | Users of the adapter's host | The bot is the author, with the sender in metadata, unless core supports displayed authors ([#267](https://github.com/runelink-org/runelink/issues/267)) |
+| Times | When the email arrived | When the bot posted it, with the email's date in metadata, unless core supports displayed times ([#267](https://github.com/runelink-org/runelink/issues/267)) |
 | Sent emails | Edits and deletes are refused | Can't be refused by the bot. [#218](https://github.com/runelink-org/runelink/issues/218) would partly cover this |
 | Delivery status | In the message's own metadata | In a reply or the thread's metadata |
 | Passwords | Taken out of the settings document when it is saved | In the bot's config, since it can't take them out before the document is stored |
@@ -32,7 +32,7 @@ Most of what the fork's tables hold could be stored in Runelink instead:
 
 The bot would look emails up by `Message-ID` or folder in an index that it builds in memory when it starts, which has to stay practical for a large mailbox. If it doesn't, that favors a small database, or keeping the adapter host.
 
-The main question is whether emails may show the bot as their author at first. If not, core needs displayed authors before email can move.
+The main question is whether emails may show the bot as their author at first. If not, core needs displayed authors ([#267](https://github.com/runelink-org/runelink/issues/267)) before email can move.
 
 The rest of this plan describes the adapter host.
 
