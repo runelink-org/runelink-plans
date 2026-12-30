@@ -158,6 +158,8 @@ These are recommendations rather than decisions.
 
 ## Open decisions
 
+[Calling research](calling-research.md) has information about the options, and [Calling proposal](calling-proposal.md) suggests answers that aren't approved yet.
+
 | Area | Open question | Existing constraints |
 | --- | --- | --- |
 | SFU implementation | Which existing SFU library or framework should be used? | The host implementation, `runelink-server`, is written in Rust. The SFU runs as a separate process behind the internal API. |
