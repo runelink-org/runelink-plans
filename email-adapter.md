@@ -1,86 +1,113 @@
-# Email adapter
+# Email integration
 
-This plan records the research and recommendations for an adapter host that lets Runelink users, including agents, work with an existing mailbox ([#173](https://github.com/runelink-org/runelink/issues/173)). Shared terminology and architecture are defined in [Runelink architecture](architecture.md). Attachments follow [Integrated asset management](integrated-asset-management.md).
+This plan is for a bot that lets Runelink users, including agents, work with an existing mailbox ([#173](https://github.com/runelink-org/runelink/issues/173)). Shared terminology and architecture are defined in [Runelink architecture](architecture.md). Attachments follow [Integrated asset management](integrated-asset-management.md).
 
-Phases 1 and 2 are built in the fork [runelink-email](https://github.com/runelink-org/runelink-email), as [#1](https://github.com/runelink-org/runelink-email/pull/1) and [#2](https://github.com/runelink-org/runelink-email/pull/2). [#3](https://github.com/runelink-org/runelink-email/pull/3) lets users set their mailboxes up in the app. They are open for review. [What was built](#what-was-built) lists where they differ from the rest of this plan, which is otherwise still a proposal. Claims are from the linked sources or from reading the core at `16e2358` on `feat/question-channels` unless marked **(inferred)**. Provider rules were read in December 2026 and change often, so recheck them before building.
+It was first built as an adapter host, a fork of `runelink-server`. The bot replaces that, and isn't built yet. The fork's pull requests ([#1](https://github.com/runelink-org/runelink-email/pull/1), [#2](https://github.com/runelink-org/runelink-email/pull/2), and [#3](https://github.com/runelink-org/runelink-email/pull/3)) were closed without merging. The [runelink-email](https://github.com/runelink-org/runelink-email) repository and their branches stay as a reference until the bot is done, and `feat/mailbox-settings` has all of the work. Its [README](https://github.com/runelink-org/runelink-email/blob/feat/mailbox-settings/README.md) describes how the fork behaves.
 
-Whether this should be an adapter host at all is open again. See [Bot or adapter host](#bot-or-adapter-host).
+Provider rules were read in December 2026 and change often, so recheck them before building.
 
 ## Bot or adapter host
 
-**Open.** This plan assumed an adapter host and never compared it with a bot that has admin privileges in a normal server. Email may work better as [a bot](integrations.md#bots-or-adapter-hosts), even though the open pull requests might then have to be redone.
+**Decided:** a bot, meaning a program that signs in to an existing host as a normal user and is an admin of the servers it works in.
 
-| | Adapter host (built) | Bot |
-| --- | --- | --- |
-| To run | A fork of `runelink-server` to keep merging, with its own host name and Postgres | A program that uses a server on an existing host, maybe with a small database of its own |
-| Where email is stored | On the adapter's host | On the host of the server, whose operator can read it |
-| Sync state | In its own tables, changed together with messages | In [Runelink itself](integrations.md#storage) where it fits, each part saved on its own |
-| Senders | Users of the adapter's host | The bot is the author, with the sender in metadata, unless core supports displayed authors ([#267](https://github.com/runelink-org/runelink/issues/267)) |
-| Times | When the email arrived | When the bot posted it, with the email's date in metadata, unless core supports displayed times ([#267](https://github.com/runelink-org/runelink/issues/267)) |
-| Sent emails | Edits and deletes are refused | Can't be refused by the bot. [#218](https://github.com/runelink-org/runelink/issues/218) would partly cover this |
-| Delivery status | In the message's own metadata | In a reply or the thread's metadata |
-| Passwords | Taken out of the settings document when it is saved | In the bot's config, since it can't take them out before the document is stored |
-| Missed events | Recorded in the same transaction | The bot looks for unhandled messages and closed posts when it starts ([#88](https://github.com/runelink-org/runelink/issues/88)) |
+- **Nothing extra to host:** no second host name, port, or Postgres database.
+- **No fork to keep merging.** The fork changed 12 existing files of the core, mostly to create users for senders.
+- **Works with any host,** since it only uses the protocol.
 
-If it becomes a bot, the code for IMAP, parsing, and HTML should carry over almost unchanged (about 1,500 lines without tests). Syncing, posting, sending, and settings (about 2,500 lines) would be reworked around `runelink-client`, with much of the same logic.
+What it gives up:
 
-Most of what the fork's tables hold could be stored in Runelink instead:
+- **Senders aren't users,** so nobody can filter by them as such. [Message profiles](profiles.md#message-profiles) ([#267](https://github.com/runelink-org/runelink/issues/267)) cover how emails look.
+- **Sent emails can still be edited or deleted** in Runelink, so a message may stop matching what was sent. [#218](https://github.com/runelink-org/runelink/issues/218) would partly cover this.
+- **The host's operator can read the emails,** which suits a host that you or someone you trust operates.
+- **Nothing is saved in one transaction** with a message. The sections below say how the bot avoids doing things twice anyway.
 
-- **Mailboxes and folders:** a document with JSON.
-- **Which email a message is,** such as its `Message-ID`, references, and copies in folders: the metadata of the message or thread.
-- **Emails being sent:** a text channel with a JSON message for each. The attempt must be saved before the email is sent, so that nothing is sent twice.
+## Order of work
 
-The bot would look emails up by `Message-ID` or folder in an index that it builds in memory when it starts, which has to stay practical for a large mailbox. If it doesn't, that favors a small database, or keeping the adapter host.
+1. **[Message profiles and displayed times](profiles.md)** (#267) in core, the SDKs, the CLI, the MCP tools, and the web client.
+2. **Signing in again after a reconnect** in `runelink-client`, which every bot needs. Connections reconnect on their own today, but each client has to authenticate again.
+3. **The bot, reading only:** one forum per mailbox, new emails as they arrive, and open and closed posts from the mailbox.
+4. **Replies and closing.**
+5. **Settings in a document,** then attachments once [#9](https://github.com/runelink-org/runelink/issues/9) is done, then OAuth.
 
-The main question is whether emails may show the bot as their author at first. If not, core needs displayed authors ([#267](https://github.com/runelink-org/runelink/issues/267)) before email can move.
+These aren't needed first:
 
-The rest of this plan describes the adapter host.
+- **Scoped subscriptions** ([#48](https://github.com/runelink-org/runelink/issues/48)): a connection only gets updates for the servers and DMs its user is in, and only the kinds it negotiated.
+- **Catching up** ([#88](https://github.com/runelink-org/runelink/issues/88)): the bot refetches its forums after a reconnect. #88 would make that cheaper.
+- **A shared crate for bots:** commands, settings, and refetching start inside this bot. They move into a crate once a second bot shows what is common.
 
-## Recommendations
+## How the bot works
 
-- **Access:** act as a mail client over IMAP and SMTP submission. Add provider APIs only if a provider forces it.
-- **Hosting:** ship it self-hosted first. A hosted Gmail option needs Google's verification and yearly security assessment, and Google's new AI terms may not allow it for agents at all.
-- **Mapping:** one server per mailbox, one forum for its mail, and one post per reply chain. Folders and labels are metadata, not channels.
-- **Closing:** a post is open while its chain is in the inbox. Closing archives it.
-- **Senders:** each external address becomes a user on the adapter's host without an account.
-- **Storage:** keep the normal Postgres database as a bounded synced copy. The mailbox stays authoritative for mail.
-- **Read state:** start with today's per-user positions and show the mailbox's `\Seen` in metadata. Then add an opt-in, shared read state that the owning host keeps.
-- **Sending:** messages in a post are internal notes unless they explicitly ask to be sent. Only listed users may send, and agents write drafts by default.
-- **Privacy:** the mailbox's server is private and not discoverable, and its users join with invites ([#36](https://github.com/runelink-org/runelink/issues/36)).
+The bot has a repository of its own, uses `runelink-client`, and signs in with an API token.
 
-## What was built
+### Importing emails
 
-The fork's README describes how it behaves. These choices are new, or replace what this plan says elsewhere:
+- **Nothing is posted twice.** The idempotency key of each message is derived from its forum and the email's identity, so the host refuses a second copy, and creating the same post again returns the first one.
+- **Oldest first.** Displayed times don't change the order of messages, so the import works out the chains, then posts from the oldest email to the newest. An email that turns up late is at the end of its post, with its real time shown.
+- **Import before inviting others,** since each new post is sent to every member.
 
-- **Sender names end in random characters,** not a hash of the address. With a hash, anyone who can look up users could test whether the mailbox has email from an address. Clients and other hosts aren't told when these users are created, for the same reason.
-- **The sync window starts at a fixed time,** 90 days before the first sync. Email doesn't leave Runelink as it gets older.
-- **All folders are treated alike,** including Gmail's `[Gmail]/All Mail`. The sync doesn't use `X-GM-LABELS`, `X-GM-THRID`, or `CONDSTORE`. An email is recognized in several folders by a hash of its sender, `Message-ID`, and delivery headers, so a forgery that reuses an ID stays separate.
-- **Chains** are only found through `Message-ID`, `In-Reply-To`, and `References`, for emails with the same subject.
-- **Sent emails** are those in the folder of sent emails. Others that claim to be from the mailbox's own address are shown as `Unverified`.
-- **Late emails** get the time of the newest message before them, since clients read in order.
+### Finding posts again
+
+The metadata of messages and posts says which emails they are. The bot reads it when it starts and keeps an index in memory, from `Message-ID` to post. Where each email is in the mailbox comes from IMAP. A local cache can speed this up, but must be safe to lose. If reading everything at startup takes too long for a large mailbox, a small local database is the next step.
+
+### Sending emails
+
+1. A message asks to be sent through its metadata. The bot waits 10 seconds after its last change, then reads it again.
+2. It posts a "Sending…" reply, whose idempotency key is derived from the message. If the host says that the key was used, sending was already tried.
+3. It sends the email with a `Message-ID` derived from the message, then edits its reply to say what happened.
+4. If it stops between 2 and 3, it looks for the `Message-ID` in the folder of sent emails on its next start. Without one there, the reply says that the email may have been sent, and it isn't tried again.
+
+The bot checks the role of the message's real author, never its profile: admins send, and what others want to send is saved as a draft. It ignores messages of its own.
+
+### Missed events
+
+On each start and reconnect, the bot compares the open and closed posts with the inbox, and looks for messages that ask to be sent but have no reply from it. The two sides can disagree after both changed, so it needs to know which state it last saw. It keeps that in the post's metadata.
+
+### Settings
+
+A `settings` document in the server lists its mailboxes as JSON, and a `status` document says how syncing goes, as in the fork. The first version can read a config file instead.
+
+Passwords are [an open question](#open-questions), since the bot can't take them out before the document is stored.
+
+## What to take from the fork
+
+Paths are in `runelink-server/src/email/` on `feat/mailbox-settings`.
+
+| Code | For the bot |
+| --- | --- |
+| `imap.rs`, `parse.rs`, `html.rs` | Carry over almost unchanged, about 1,500 lines without tests |
+| `sync.rs`, `post.rs`, `send.rs`, `settings.rs`, `mod.rs` | The logic carries over, reworked around `runelink-client` |
+| `queries/email.rs`, `queries/outgoing_emails.rs` | Mostly go away |
+| Changes to the rest of the server | Go away |
+
+Reviews and tests of the fork found these cases, which the bot has to handle too:
+
+- **`async-imap` reports some refused commands and lost connections as empty results.** Taken at face value, they look like an empty folder and would delete posts. The fork reads the responses to those commands itself.
 - **Nothing counts as deleted while a folder or email can't be read,** for up to a day, since it may have moved there.
+- **An email can be in several folders, and folders can get new UIDs.** An email is recognized by a hash of its sender, `Message-ID`, and delivery headers, so a forgery that reuses an ID stays separate.
+- **All folders are treated alike,** including Gmail's `[Gmail]/All Mail`. The sync doesn't use `X-GM-LABELS`, `X-GM-THRID`, or `CONDSTORE`.
+- **Chains** are only found through `Message-ID`, `In-Reply-To`, and `References`, for emails with the same subject.
+- **Anyone can put your address in `From`.** Only emails in the folder of sent emails count as yours. The fork showed others as `Unverified` until they turned up there. A message can't link to another profile later, so the bot has to check that folder before it posts them.
+- **Only the DMARC result is kept,** since SPF and DKIM alone don't say whether the address in `From` is real. It needs `authserv_id` in the settings, except for Gmail.
 - **Quoted text** is only left out if it is at the end of a reply and another email in the post starts with all of it.
-- **HTML** is turned into text by the fork's own small converter on `html5ever` instead of `html2text`, to limit the time, memory, and output of crafted emails.
-- **Spoofing:** only the DMARC result is kept, since SPF and DKIM alone don't say whether the address in `From` is real. It needs `authserv_id` in the settings, except for Gmail.
-- **Messages are notes by default.** One is only sent if its metadata has an `action`, 10 seconds after its last change so that it can be undone.
-- **Delivery status** is in the message's own metadata, changed in the database so that the message doesn't show as edited.
-- **Nothing is sent twice.** An email whose sending was interrupted gets the status `unknown` until it turns up in the folder of sent emails.
+- **Crafted emails** can take a lot of time, memory, or output to parse. The fork's own HTML converter on `html5ever` limits all three.
 - **Later emails in a post wait** until earlier ones were sent, since they go to the same people by default, and those can still be changed.
-- **`References` only names the parent,** which is enough for clients to group a chain.
-- **Mailboxes are set up in the app.** A server on the host starts with a `settings` document, a [document channel](https://github.com/runelink-org/runelink/issues/188) where its admins list mailboxes as JSON, and a `status` document that says how syncing goes. Each mailbox gets its own forum. Settings apply when they are saved, and saving them again retries a failed login. The config only lists who can create servers on the host.
-- **Passwords** are taken out of the document when it is saved, and stored in the database without encryption, which suits a host whose operator is its user. One is only kept while the mailbox's mail servers stay the same, so that another admin can't have it sent elsewhere.
-- **Commands** such as fetching new email or showing help are left to bots, which would suit other servers too, instead of a commands channel in the host.
-- **Members who aren't admins** can only save drafts. That covers agents, which need no rule of their own.
-- **Any member can close a post,** which archives its emails, until hosts have finer permissions (#31).
+- **Recipients can change until an email is sent.** One that arrives just before changes who a reply goes to, unless the message has `reply_to` or `to`.
+- **An email that arrives after its post was closed** opens it again, while the emails from before it still move to the archive.
+- **A failed move isn't repeated.** The post goes by the mailbox again.
+- **Settings can change in the middle of a send.** Whether the sender may send is checked again right before.
+- **Two servers can claim the same mailbox.** It would be synced twice, and closing a post in one would close it in the other, so the bot refuses the second.
+- **Another admin could point a mailbox at their own mail server** to get its password. A saved password is only kept while the mail servers stay the same.
+- **Settings could reach into the bot's network,** so mail servers need public addresses unless the bot's operator allows others.
+- **The sync window starts at a fixed time,** 90 days before the first sync, so email doesn't leave Runelink as it gets older.
 - **Folders aren't created,** and moving emails needs `UID MOVE`. iCloud doesn't list `MOVE`, but reportedly supports it.
 
-Not built: BCC, search of older email, a way to disconnect a mailbox that deletes its data, encrypted credentials, and OAuth.
+Neither had BCC, search of older email, or OAuth.
 
 ## Mailbox access
 
 **Recommendation:** IMAP and SMTP cover every provider below with one implementation.
 
-| Option | Covers | Hosted adapter | Self-hosted adapter |
+| Option | Covers | Hosted | Self-hosted |
 | --- | --- | --- | --- |
 | IMAP and SMTP | Gmail, Microsoft, iCloud, Yahoo, Fastmail, most own domains | Per-provider OAuth, or app passwords | App password, or the user's own OAuth client |
 | Gmail API | Gmail | Same verification as IMAP, with narrower scopes. Push needs Cloud Pub/Sub and a `watch` renewed at least every 7 days | The user's own Cloud project |
@@ -93,7 +120,7 @@ JMAP is the best protocol of the four, with threads, push, and incremental chang
 
 - **Gmail, self-hosted:** an app password works if the account has 2-Step Verification, though not for most work accounts or with Advanced Protection. Alternatively, Google's **Personal mode** OAuth clients work only for the account that created them, need no verification, and don't have the 7-day expiry of apps in testing.
 - **Gmail, hosted:** IMAP needs the restricted `https://mail.google.com/` scope. An app that reads restricted data through a server needs verification and a security assessment every 12 months. Google publishes no price. Forum posts expect over $10,000, which is unconfirmed. Unverified apps may have up to 100 users over the project's lifetime, behind a warning screen, which would cover a trial with friends.
-- **Google's AI terms:** the Workspace AI Tools Addendum applies from February 1, 2027. It requires tools that are "driven by" an AI agent, or that systematically retrieve data for a model to query, to use Google's own MCP servers, and forbids hiding a tool's nature to avoid that. An adapter whose purpose is giving agents email may well count **(inferred)**. Whether it reaches IMAP with an app password is unclear. This needs a decision before any hosted Gmail option.
+- **Google's AI terms:** the Workspace AI Tools Addendum applies from February 1, 2027. It requires tools that are "driven by" an AI agent, or that systematically retrieve data for a model to query, to use Google's own MCP servers, and forbids hiding a tool's nature to avoid that. A bot whose purpose is giving agents email may well count **(inferred)**. Whether it reaches IMAP with an app password is unclear. This needs a decision before any hosted Gmail option.
 - **Microsoft:** IMAP and SMTP with OAuth work for Microsoft 365 and Outlook.com. Basic authentication is gone for IMAP. For SMTP it is being turned off by default for existing tenants, with final removal still unannounced. Outlook.com users must first enable IMAP. A hosted app also needs publisher verification for most work accounts to consent.
 - **iCloud and Yahoo:** app passwords. Yahoo doesn't offer them on every account.
 - **Fastmail:** app passwords or OAuth, without manual registration for native clients.
@@ -112,14 +139,13 @@ IMAP servers differ too much to depend on one extension. These were advertised b
 
 - Build the baseline from plain IMAP: `IDLE` or polling as the signal, UIDs above the last one seen for new mail, and a periodic comparison of UIDs and flags within the synced window for deletions and flag changes.
 - Use `CONDSTORE` when offered to fetch only changed flags. Skip `QRESYNC` at first.
-- On Gmail, sync only `[Gmail]/All Mail` with `X-GM-LABELS`. Every message then appears once, and archiving is a label change instead of a move.
 - Gmail closes OAuth IMAP sessions after about an hour, so reconnecting is routine.
 
 ## Mapping
 
 | Email | Runelink |
 | --- | --- |
-| Mailbox | A server, since access is per server until channels have permissions (#31) |
+| Mailbox | A forum in a private server, which can have several. Access is per server until channels have permissions (#31) |
 | Reply chain | A post, titled with the subject, or "(no subject)" |
 | First email in the chain | The post's starter message |
 | Later emails, received or sent | Messages in the post |
@@ -136,12 +162,7 @@ IMAP servers differ too much to depend on one extension. These were advertised b
 
 ### External senders
 
-**Recommendation:** a `UserRef` on the adapter's host with a readable name and a hash, such as `alice-example-com-k3f9q2` for `alice@example.com`. The full address goes in the message's metadata, and later in a display name (#20).
-
-- `UserRef::parse_subject` splits at the first `@`, so a raw address can't be a name.
-- Thread filters pass creator names through `normalize_username`, which strips everything but letters, digits, and single dashes. An escaped form such as `alice=example.com` would never match, so the name must already be normalized. Names are also limited to 32 characters at signup.
-- These users have no account and no membership. The host can already author their messages with `Authorization::host()`.
-- One shared "email" author would be simpler, but loses filtering by sender and makes every email look like it came from the same user.
+The bot is the real author of every email it posts. The sender's name and address go in the message's [profile](profiles.md#message-profiles), and all of the email's headers in use go in its metadata. Emails sent from the mailbox, from any client, show the mailbox's own address.
 
 ### Reply chains
 
@@ -158,18 +179,17 @@ IMAP servers differ too much to depend on one extension. These were advertised b
 - The subject is the parent's with one `Re:`. Gmail only threads replies whose subject matches.
 - Recipients default to reply-all: `Reply-To` or `From`, plus To and CC, without the mailbox's own addresses. BCC goes only in the SMTP envelope and the Sent copy.
 - The `Message-ID` is generated from the outgoing message's ID, so a retry reuses it.
-- SMTP can't confirm whether a send went through if the connection drops. The adapter records the attempt first, then looks for the ID in Sent, and asks a person rather than sending twice.
-- Gmail saves a Sent copy itself. Elsewhere, the adapter checks Sent and appends a copy if it's missing.
-- Sent emails can't be edited or deleted from Runelink, so the adapter refuses both.
+- SMTP can't confirm whether a send went through if the connection drops. See [Sending emails](#sending-emails).
+- Gmail saves a Sent copy itself. Elsewhere, the bot checks Sent and appends a copy if it's missing.
 
 ## Read state
 
-Home hosts store read positions, only move them forward, and never tell the owning host about a move as such. The adapter needs reads to go both ways, and mail can also be marked unread.
+Home hosts store read positions, only move them forward, and never tell the owning host about a move as such. The bot needs reads to go both ways, and mail can also be marked unread.
 
 | Design | Core changes | Result |
 | --- | --- | --- |
 | A. Per-user positions, with `\Seen` in thread metadata | None | Works now. Two unread states that disagree |
-| B. The adapter moves users' positions through their home hosts | New updates in both directions, and positions that move backward | Copies one state into many. Breaks the forward-only rule |
+| B. The bot moves users' positions through their home hosts | New updates in both directions, and positions that move backward | Copies one state into many. Breaks the forward-only rule |
 | C. The owning host keeps one shared state for channels that opt in | A channel flag, requests to read, mark, and unmark, and an update for members | One state that maps directly to `\Seen` |
 | D. Infer reads from the `ReadPositionsLocate` requests that home hosts already send | None | Fragile, one-way, and also triggered by sending |
 
@@ -197,19 +217,18 @@ Until C exists, someone who hasn't replied in or joined a post gets no unread st
 
 ## Storage
 
-**Recommendation:** keep Postgres, with adapter tables that map each message to its `Message-ID`, folder, UID, and flags. The mailbox can't hold Runelink's IDs, notes, idempotency keys, or memberships, and every query in the core is written against Postgres. This doesn't need the composable data layer (#32).
+The mailbox stays authoritative for mail, and the host stores the synced copy as normal messages. [Finding posts again](#finding-posts-again) covers the bot's own state.
 
 - **Initial sync:** 90 days by default, plus the rest of any chain that is still active. Fetch bodies but not attachments. Older mail stays in the mailbox, with search through IMAP as a later addition.
 - **Deletions:** mail that is deleted or moved to spam or trash is deleted in Runelink. An empty post is deleted too, unless it has notes.
-- **`UIDVALIDITY` changes:** match messages again by provider ID or `Message-ID` instead of importing them twice.
-- **Disconnecting a mailbox** deletes its synced data. Google's terms forbid permanent copies.
+- **Disconnecting a mailbox** should offer to delete its synced data. Google's terms forbid permanent copies.
 
 ## Security
 
-- **Credentials:** encrypt them in the database with a key from a file outside it. `aws-lc-rs` is already in the lockfile. Never accept them in a Runelink message. The first version reads them from a file named in the config.
+- **Credentials:** keep them in a local file that only the bot's user can read, along with its API token. See the [open question](#open-questions) on how they get there.
 - **Prompt injection:** treat every email as untrusted input that may try to instruct an agent. No filter fixes this, so limit what an agent can do after reading one: it can draft, but not send. Google also requires protection against prompt injection from apps that use its data.
-- **Who may send:** a list of `UserRef`s per mailbox, separate from membership. Agents' emails go to the Drafts folder, where the person reviews and sends them from any mail client. No approval UI is needed.
-- **Spoofed senders:** show the provider's SPF, DKIM, and DMARC result in metadata. Only trust `Authentication-Results` headers from the provider's own server name, since senders can forge others. Always show the address along with the display name.
+- **Who may send:** the server's admins, so agents should be normal members. Their emails go to the Drafts folder, where the person reviews and sends them from any mail client. No approval UI is needed.
+- **Spoofed senders:** show the provider's DMARC result in metadata. Only trust `Authentication-Results` headers from the provider's own server name, since senders can forge others. Always show the address along with the display name.
 - **Tracking pixels:** text-only bodies never load remote content. Inline images come from the email itself. Links are shown in full.
 
 ## Rust crates
@@ -232,53 +251,21 @@ All are compatible with the core's GPL-3.0 license.
 
 The fork uses the first three. `async-imap` reports some refused commands and lost connections as empty results, so the fork reads the responses to those commands itself.
 
-## What the adapter needs from the core
-
-Ordered by how much they block. Paths are in `runelink-server/src/`.
-
-1. **Private servers (#36). Done.** Only members and host admins can look up a private server, joining one takes an invite, and only host admins can list a host's users, who here include everyone the mailbox has corresponded with.
-2. **Changes in the fork.** These stay in the adapter's fork rather than in core.
-    - A step inside the transaction that can refuse a change or record work with it. It belongs before the commit in `actors/channel.rs`, `execute`, for messages, and in `actors/server.rs`, `apply`, for threads. Sending an email must be recorded with its message, or a crash loses it.
-    - Background tasks with `AppState`, started in `main.rs`, and the adapter's own migrations.
-3. **Creating messages with a past time.** `Clock::next` in `actors/channel.rs` and `create_post` in `actors/server.rs` always use the current time, so imported mail would all be dated to the import. A host-only time that must still be later than the channel's latest message is enough. It needs no protocol change.
-4. **Shared read state,** as design C above.
-    - `ops/read_positions.rs`: `set`, `mark`, `get_all`, and `remote_summaries` need a path that forwards to the owning host instead of storing.
-    - A channel flag, federation requests to set, mark, and unmark, and an update to members, as a versioned capability.
-    - Marking as unread, which nothing supports yet.
-5. **External users.** Display names (#20), and a way for clients to tell an external sender from a normal user.
-6. **Assets for forums (#9),** including the host uploading for an external sender.
-7. **Permission to send messages (#31).** Until then, the adapter checks its own list in the step from item 2.
-
-Smaller points:
-
-- Home hosts only accept memberships that their users asked for (#79). The adapter gives each configured user on another host an invite for that user, rather than adding them itself.
-- Changing only a message's metadata sets `edited_at`, so delivery status on a message would show it as edited. The adapter can keep the status on the thread instead.
-- Missed updates aren't retried (#88), so clients can miss mail until they reload.
-- A large import sends each new post to every member. Import before adding members.
-
-The adapter doesn't need the composable data layer, moving threads, or merging threads.
-
-## Phases
-
-1. **Read-only inbox, self-hosted.** One mailbox from the config, IMAP with an app password, 90 days of history, new mail as it arrives, open and closed from the mailbox, `\Seen` and attachment names in metadata. Needs items 1 to 3, or a host reachable only by its own users. This is the smallest useful version: agents can already read and triage mail.
-2. **Replies and closing.** Listed users send replies and new emails, agents' emails go to Drafts, and closing archives.
-3. **Shared read state** in the core, synced both ways with `\Seen`.
-4. **Attachments** once #9 is done.
-5. **Several mailboxes and OAuth.** Users connect their own mailbox through a web page, starting with Microsoft and Fastmail. Hosted Gmail depends on the questions below.
 
 ## Open questions
 
-- **Should this be a bot instead of an adapter host?** See [above](#bot-or-adapter-host).
-- **Should messages be notes or emails by default?** They are notes for now, since an email can't be unsent. The cost is that sending needs client support for the `email` metadata, which the web client lacks. The alternative is a per-mailbox setting.
+- **Where do passwords go?** I recommend letting admins enter them in the settings document, as in the fork. The bot moves them to a local file and replaces them with `(saved)`. The host and connected members can see them briefly, so this only suits a private server on a host you trust. The alternative is the bot's config file only, which exposes nothing but can't be done from the app.
+- **How do people send from the web client?** It can't set the `email` metadata yet, so sending needs the CLI or the API. A command such as `/send` in the message would work in every client, and would go with others such as `/reload` and `/help`.
+- **Should messages be notes or emails by default?** They were notes in the fork, since an email can't be unsent.
 - **Is shared read state (design C) worth adding to the core?** It would also suit shared support inboxes. Otherwise unread state stays per user and won't match other mail clients.
-- **Is self-hosted only acceptable for Gmail at first?** The alternatives are an unverified app limited to 100 users, or paying for a yearly assessment. How do you read Google's AI terms for agents?
-- **Is 90 days the right default window?**
 - **Can agents ever send without review,** such as to an approved list of recipients?
+- **Is 90 days the right default window?**
+- **Will a hosted version ever be offered for Gmail?** It would need an unverified app limited to 100 users, or a yearly assessment, and a reading of Google's AI terms for agents.
 
 ## What wasn't tested
 
-- No real mailbox was used, only a local Dovecot and a fake SMTP server. Provider behavior after login is unverified, including Gmail's full IMAP extensions.
-- Whether Outlook keeps the adapter's `Message-ID` and saves its own Sent copy needs a test account.
+- The fork was never used with a real mailbox, only a local Dovecot and a fake SMTP server. Provider behavior after login is unverified, including Gmail's full IMAP extensions.
+- Whether Outlook keeps the bot's `Message-ID` and saves its own Sent copy needs a test account.
 
 ## Sources
 
