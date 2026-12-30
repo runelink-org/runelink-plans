@@ -99,7 +99,7 @@ The model must support the following responsibilities without committing to inte
 - Separate metadata, authorization, delivery-URL, and immutable-byte caches. URL expiry neither deletes cached bytes nor revokes copies already obtained.
 - Key byte caches by asset and representation rather than by signed URL, so per-user URLs do not defeat byte caching. CDNs in front of external storage should exclude signatures from their cache keys.
 - Home hosts may serve cached remote content, such as messages from the content cache ([#26](https://github.com/runelink-org/runelink/issues/26)), before they have the requesting user's signed URLs. Send the content immediately, then push the asset-to-URL mapping to the client as an update once the owning host returns it.
-- Owning hosts may rate limit signed URL issuance per user. Rate limits apply per host and user, and possibly per server later, rather than per asset store. Local storage endpoints may also rate limit downloads; issuance is the main control for external backends that cannot limit per URL.
+- Owning hosts may rate limit signed URL issuance per user. These rate limits apply per host and user, and possibly per server later, rather than per asset store. Local storage endpoints may also rate limit downloads; issuance is the main control for external backends that cannot limit per URL.
 - A signed delivery URL may point to the owning host's external storage, CDN, or media endpoint, and clients treat all of them the same way.
 - Uploads, downloads, and HLS all transfer bytes directly between clients and those endpoints, including for remote users. Only URL issuance and authorization pass through the home host.
 - Support HTTP ranges for large files and playback. Use bounded streaming and backpressure rather than buffering whole files in the API process.
@@ -126,14 +126,17 @@ The model must support the following responsibilities without committing to inte
 
 ### Lifecycle and operations
 
+- **Limits on uploads and storage** are set by the owning host:
+    - Each user, including those of other hosts, has a maximum file size and a maximum to upload per day, which resets at midnight UTC. Deleted uploads still count for the day. These have defaults in the host's configuration, which host admins can override per user.
+    - Asset stores have no maximum total size by default. Host admins can set one for a store, for special uses such as a dedicated, shared file server. Deleting files frees space.
 - Ship sensible upload limits, quotas, safe download headers, temporary-file handling, and cleanup with local storage. Expose simple configuration for each supported external backend, such as bucket, region, endpoint, credentials, and compatible addressing for S3.
 - Account for original storage, generated downloads, streaming outputs, and processing costs on the owning host. Include duration, dimensions, frame rate, and track-count limits alongside upload-byte limits; bound temporary processing storage separately.
-- Keep incomplete-upload expiry separate from asset retention. **An asset without a message reference is not an abandoned asset.**
+- **Uploads that are never attached to a message are deleted** an hour after they finish, as are those that don't finish within an hour. Other uses of assets, such as images in documents, will need their own way to keep them.
 - Assets are retained indefinitely by default. Retention configuration may be added after the initial implementation.
-- By default, deleting the message an asset was uploaded with also deletes the asset. Configuration for this behavior may be added after the initial implementation.
+- By default, deleting the message an asset was uploaded with, or removing the asset from it with an edit, also deletes the asset. Configuration for this behavior may be added after the initial implementation.
 - Deleting the channel or DM that owns an asset store deletes the store and its assets by default. Deleting a thread deletes the assets uploaded with its messages, as deleting those messages would. Other configurable options may be considered later.
 - Removing an image from a document's text doesn't delete the asset, which stays until the document channel is deleted or someone deletes it.
-- Define retention, deletion, quarantine, reference removal, and tombstones explicitly. Garbage collection must respect asset store retention and must not infer abandonment from message references.
+- Define retention, deletion, quarantine, reference removal, and tombstones explicitly. Garbage collection must respect asset store retention. Apart from uploads that were never attached to a message, it must not infer abandonment from message references.
 - Original retention follows the asset lifecycle, not any single message reference. Do not discard the normalized original merely because derivatives are ready. Pre-normalization uploads and obsolete generated outputs have separate cleanup policies.
 - Copying an asset into another asset store creates a new asset, which may reuse verified bytes internally when both stores are on the same host. Exact copying, moving, and retention semantics remain open.
 - Isolate untrusted content delivery, enforce safe MIME/disposition handling, and constrain media processors. Signing and request authentication do not make uploaded content safe to execute.
