@@ -125,10 +125,10 @@ A one-to-one DM channel appears with its first message, whoever sends it, and gr
     - The client's idempotency key stops a retry from storing, and so sending, a message twice.
     - An entry is marked before it is handed to signal-cli. If the adapter or signal-cli stops before the answer, nobody can know whether Signal got the message, so it isn't sent again.
     - A failed or uncertain send is told as a reply from the `signal` user in the same DM channel, with the reason. Runelink has no delivery state for messages, and that would be nicer (core item 11).
-    - A message waits for as long as signal-cli is down, and deleting it before it is sent cancels it.
+    - A message waits while signal-cli is down, but only for an hour, since it may no longer be what the person wants to say. Edits and deletions wait for a day, after which Signal ignores them. The person is then told, and deleting a message before it is sent cancels it.
 - **Receiving:** Signal identifies a message by author and timestamp. The adapter stores that pair with the message, in the same transaction, for every version of it. That makes replays harmless, and edits, deletes, and quotes find their message. A message that is deleted before it arrives is remembered too.
 - **Disappearing messages** count from arrival because the adapter can't reliably tell when something was read. A short timer can therefore end before the person sees the message in Runelink, but the phone still has it.
-- **Changed safety numbers:** signal-cli blocks sending to a contact whose key changed until it is trusted. Trust new keys automatically and have the `signal` user mention the change *(proposed)*, as Signal's own apps do. signal-cli has an option for this.
+- **Changed safety numbers:** signal-cli blocks sending to a contact whose key changed until it is trusted. It isn't trusted automatically *(proposed)*, as the contact may be someone else now. The `signal` user tells the person in the chat with that contact, and sending and receiving go on once they reply `trust` or their phone confirms the new key.
 
 ## Storage and backup
 
@@ -151,10 +151,11 @@ A one-to-one DM channel appears with its first message, whoever sends it, and gr
 
 The first five items were thought to be needed for the first version. The experimental adapter shows which of them it could do without:
 
-- **Items 1 and 3** are the first two pull requests of its stack. They don't mention Signal and could go to core, if wanted there.
-- **Item 2** wasn't needed. An outbox that is written along with the change takes its place, with small additions to `ops` for changes to groups.
+- **Item 1** is proposed to core as [runelink#294](https://github.com/runelink-org/runelink/pull/294), and so is refusing unknown settings in the config as [runelink#295](https://github.com/runelink-org/runelink/pull/295), since a misspelled setting would leave the host open.
+- **Item 2** wasn't needed. An outbox that is written along with the change takes its place, with small additions to `ops` for starting chats and, optionally, changing groups.
+- **Item 3** is a change that doesn't mention Signal, but stays in the fork for now.
 - **Item 4** is in core by now.
-- **Item 5** is only worked around. When a home host asks the adapter to accept a one-to-one DM channel that it owns itself, the adapter refuses and opens the right one on its own host. Clients show an error first.
+- **Item 5** is half done. The adapter refuses DM channels that a home host owns, so messages there can't get lost, and chats have to be started on the adapter's own host, which a client can ask for with `target_host`. For clients to do it by themselves, a home host would also have to say who looks up a contact, since the adapter only shows them to the person. That is a possible change to core.
 - **Item 6** is done for messages that arrive late, up to the present, in the fork only.
 - **Item 7** works from the phone to Runelink. The other direction needs core.
 
@@ -178,7 +179,7 @@ The first five items were thought to be needed for the first version. The experi
 
 ## Phases
 
-The experimental adapter covers phases 2 and 3, apart from attachments, reactions, and telling the phone what was read in Runelink. The live test in phase 1 still has to happen, and could change any of it.
+The experimental adapter covers phases 2 and 3, apart from attachments, reactions, and telling the phone what was read in Runelink. Typing and changing groups are separate pull requests on top, which can be left out. The live test in phase 1 still has to happen, and could change any of it.
 
 1. **Live test:** signal-cli only, with no Runelink code. See the steps below.
 2. **First useful version:** one person, self-run, linked from the terminal. Text both ways in existing one-to-one and group chats, with edits, deletes, replies, disappearing messages, and placeholders for everything else. The group roster is read-only. Needs core items 1 to 5.
