@@ -28,7 +28,7 @@ flowchart LR
 
 str0m does WebRTC itself: ICE, DTLS, SRTP, retransmission, and bandwidth estimation. We would own what an SFU adds: sockets, who receives what, choosing layers, and lining up timestamps when switching between them. The [research](calling-research.md) compares it with the alternatives. mediasoup is the one to use instead if we would rather own less media code and accept a harder build.
 
-**This is preliminary:** measurements of both and a prototype aren't finished yet, and may change it.
+**One condition:** the test SFU on str0m froze more than mediasoup at 10% packet loss and above, probably because it forwards whole frames. The first step of the real implementation should be forwarding single packets and repeating [that test](calling-research.md#bad-networks). If that doesn't come close to mediasoup, use mediasoup. The protocol below should stay, since the host could translate SDP for it, but that is extra code to write.
 
 ## SFU deployment
 
@@ -91,6 +91,7 @@ There is one update, `call_updated`, to members of the channel's server or DM. I
 ```json
 {
     "voice_channel_ref": { "host": "example.com", "id": "…" },
+    "revision": 1798628400000000,
     "call": {
         "id": "…",
         "sfu_id": "…",
@@ -110,7 +111,8 @@ There is one update, `call_updated`, to members of the channel's server or DM. I
 }
 ```
 
-- **Whole calls** make updates larger but remove a class of bugs: a missed update is corrected by the next one, and order only matters for the newest. A participant is about 300 bytes, so this suits the small calls the plan targets. A room with hundreds of people would need changes only.
+- **Whole calls** make updates larger but remove a class of bugs: a missed update is corrected by the next one. A participant is about 300 bytes, so this suits the small calls the plan targets. A room with hundreds of people would need changes only.
+- **Revisions** only go up, even across host restarts, since they are based on the time. A reply and an update can overtake each other between hosts, so clients ignore anything older than what they have. The prototype had this bug at first.
 - **Listing:** participants are listed from what the SFU reports, never from requests, because the SFU's session is authoritative. Someone who got a token but never connected is never shown.
 - **Devices:** a participant is one user on one device, so a user can be in a call twice, such as while moving it from a laptop to a phone.
 - **Connecting later:** like typing, the current calls of a user's channels are sent when their client or home host connects.
@@ -198,6 +200,7 @@ Keypad tones do, as WebRTC's [telephone events](https://www.rfc-editor.org/rfc/r
 - **Receiving:** when a stream appears in `call_updated`, the client adds a receiving section to its connection and sends a new offer, with a map from each section's MID to the stream it is for. It chooses what to receive, so it can leave out a share that nobody opened.
 - **One at a time:** a client has one negotiation in flight. Changes meanwhile are combined into the next one.
 - **ICE candidates:** none are sent on their own. The SFU's fixed addresses are in its answer, and it learns the client's from their first packets. The SFU is [ICE-lite](https://www.rfc-editor.org/rfc/rfc8445#section-2.5), meaning that it only answers checks.
+- **Listening only:** browsers refuse an offer without any media section, so a client that sends nothing offers an unused audio section.
 - **Joining late:** the first offer already asks for every current stream, so joining takes one negotiation however many people are in the call.
 
 **Reconnecting:** the client asks to `join` again with its participant ID, and makes a new connection. The SFU keeps the old one until the new one arrives, so others see no change in the list.
@@ -210,7 +213,7 @@ Keypad tones do, as WebRTC's [telephone events](https://www.rfc-editor.org/rfc/r
 **Proposed:** the SFU chooses a layer for each video a client receives, about twice a second:
 
 1. Give every video its lowest layer.
-2. Raise all of them a step at a time while the estimated bandwidth allows. Audio is taken off the top first and is never dropped.
+2. Raise all of them a step at a time while the estimated bandwidth allows. Audio is taken off the top first and is never dropped. Cameras give up resolution before frame rate, and screens the other way around.
 3. Going up needs 20% more room than staying, so quality doesn't flap.
 4. Going down is immediate for temporal layers. Changing resolution waits for a keyframe, which the SFU asks the sender for.
 5. When there is room for a higher layer, the SFU sends padding to find out whether the network can carry it.
@@ -294,7 +297,7 @@ Everything else above follows from these or is easy to change later.
 
 | Decision | Recommendation | What depends on it |
 | --- | --- | --- |
-| **1. Which SFU?** | str0m, with our own forwarding code. mediasoup is the alternative | All media work, and whether the protocol can carry SDP as planned |
+| **1. Which SFU?** | str0m, with our own forwarding code, if it then handles packet loss about as well as mediasoup. Otherwise mediasoup | All media work, and whether the protocol can carry SDP as planned |
 | **2. Who makes offers?** | Always the client | The signaling messages, for good. Changing it later breaks every client |
 | **3. Whole-call updates, or an event for each change?** | Whole calls | The signaling messages, and how large calls can get |
 | **4. JWT or random join tokens?** | JWTs signed with the host's key | The internal API. Easy to change, since clients only pass the token on |
