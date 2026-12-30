@@ -4,7 +4,7 @@ This compares SFUs for voice and video calls ([#23](https://github.com/runelink-
 
 Versions, dates, and links were checked on December 30, 2026. Statements that are guesses rather than checked say so.
 
-**In short:** str0m fits the host's build and the planned protocol best, but leaves the forwarding code to us. mediasoup brings that code, but is harder to build and has no SDP. They used about the same CPU. The small SFU written on str0m for this did clearly worse at 10% packet loss and above, which has to be solved before relying on it. Complete servers such as LiveKit bring their own protocol and a second binary.
+**In short:** str0m fits the host's build and the planned protocol best, but leaves the forwarding code to us. mediasoup brings that code, but is harder to build and has no SDP. They used about the same CPU. With packet loss, a small SFU on str0m that forwards single packets now matches mediasoup for audio. Its video still freezes more, and shows fewer frames, at 5% loss and above. Complete servers such as LiveKit bring their own protocol and a second binary.
 
 ## What the SFU has to do
 
@@ -57,7 +57,7 @@ So the test was between str0m and mediasoup.
 | | str0m | mediasoup |
 | --- | --- | --- |
 | Code we own | Forwarding, layer choice, timestamps when switching, sockets | Little, apart from translating SDP |
-| Test SFU | About 590 lines of Rust | About 140 lines of Rust, plus its client library in the browser |
+| Test SFU | About 590 lines of Rust forwarding whole frames, or 890 forwarding [single packets](#what-forwarding-packets-takes) | About 140 lines of Rust, plus its client library in the browser |
 | To build it | Nothing the host doesn't need already, as both use `aws-lc` | A C++ compiler, Python 3 with pip, Meson, and downloads during the build |
 | Clean release build of the test SFU, on a busy two-core machine | 7 minutes | 13 minutes |
 | Its binary | 13 MB | 19 MB |
@@ -77,7 +77,7 @@ Details behind the table:
 
 Two small test SFUs with the same signaling, one on each library, were measured with headless Chromium 161 sending a fake camera and microphone. Video was 960×540 at 20 frames per second, with three simulcast layers of three temporal layers each. They are throwaway code and aren't published.
 
-**What these numbers can't tell:** everything ran on one shared machine with two cores, including the browsers. Most tests ran once or twice, for 10 to 15 seconds. They show large differences between the two, not how many people a host can serve, and nothing about real networks or other browsers.
+**What these numbers can't tell:** everything ran on one shared machine with two cores, including the browsers. Most tests ran once or twice, for 10 to 15 seconds. Apart from those with packet loss, they used the version of the str0m SFU that forwards whole frames. They show large differences between the two, not how many people a host can serve, and nothing about real networks or other browsers.
 
 ### Costs and joining
 
@@ -96,21 +96,63 @@ CPU is effectively the same. With realistic signaling delays, the difference in 
 
 ### Bad networks
 
-Random loss was added in each direction between the browsers and the SFU, with 20 ms of delay each way. These are the seconds that video froze within 10 seconds, for each run:
+Random loss was added in each direction between the browsers and the SFU, with 20 ms of delay each way, so a packet from one person to another could be lost twice. The test SFU on str0m came in two versions: one that takes whole frames from str0m and has them packed again, and one that forwards each packet as it arrives, as mediasoup does. The SFUs took turns, so that other work on the machine affected them alike. Each number is the median of 4 to 12 runs of 10 seconds, with the lowest and highest in parentheses.
 
-| Loss each way | str0m | mediasoup |
+**Video**, sent at 20 frames per second:
+
+| Loss each way | | str0m, single packets | str0m, whole frames | mediasoup |
+| --- | --- | --- | --- | --- |
+| 0% | Seconds frozen | 0 | 0 | 0 |
+| | Frames per second | 20 | 20 | 20 |
+| 5% | Seconds frozen | 0.4 (0–1.3) | Not repeated | 0 (0–0.3) |
+| | Frames per second | 17 (15–17) | | 19 (18–20) |
+| 10% | Seconds frozen | 1.1 (0–3.7) | 1.7 (0.5–2.2) | 0.3 (0–1.9) |
+| | Frames per second | 14 (6–19) | 20 (20–20) | 17 (15–19) |
+| 20% | Seconds frozen | 2.4 (0.8–7.3) | 6.6 (2.4–8.3) | 1.1 (0–4.5) |
+| | Frames per second | 6 (4–12) | 13 (11–17) | 15 (11–18) |
+
+At 20%, both dropped to low resolutions: 135p with str0m, and 135p or 270p with mediasoup.
+
+**Audio**, as the share that the browser had to conceal:
+
+| Loss each way | str0m, single packets | The same, resending audio | The same, with redundant audio | str0m, whole frames | mediasoup |
+| --- | --- | --- | --- | --- | --- |
+| 5% | Not measured | 5% (4–7) | 0.5% (0.4–0.7) | Not repeated | 5% (4–5) |
+| 10% | 17% (15–19) | 9% (6–11) | 3% (1–5) | 18% (17–20) | 10% (8–13) |
+| 20% | 27% (26–31) | 17% (14–20) | 10% (9–11) | 27% (25–33) | 17% (16–20) |
+
+- **Audio is solved.** mediasoup does better by default because it resends audio that was lost on the way to a listener. Doing the same made str0m as good. Redundant audio ([RED](https://www.rfc-editor.org/rfc/rfc2198)), where each packet repeats the one before it, was better than either. The SFU only has to pass it on, but it adds to the bitrate, and only Chromium was tried.
+- **Video got better, but isn't equal.** Single packets froze less than whole frames, but showed fewer frames at 10 and 20%. Against mediasoup, str0m froze more and showed fewer frames at every level of loss, although single runs overlap.
+- **The bandwidth estimate isn't the cause.** At 20% loss, str0m's was mostly between 50 and 110 kbit/s, which leaves little more than the lowest layer at 5 frames per second. Four runs without it, which were also the ones with redundant audio, had a higher resolution, but still froze for 2.5 seconds (0.6–2.7) and showed only 7 frames per second. At 5 and 10%, turning it off didn't help either.
+- **Asking sooner for lost packets doesn't help.** str0m does it every 33 ms, while mediasoup does it at once. With that changed to 5 ms in a copy of str0m, the results were the same within the spread. What causes the rest of the gap is unknown, and it may be a mistake in the test SFU.
+- **Resending was limited too.** By default, str0m stops resending once that is 15% of what it sends. The limit was off in all of these runs, but wasn't in the first ones, which had shown the whole-frame version freezing for 1.3 to 2.3 seconds at 10% loss and 5.2 to 8.8 at 20%. Taking it off alone changed little.
+
+20% each way is a very bad connection, on which more than a third of the packets between two people are lost. Losses here were also random, while real ones often come in bursts.
+
+When the connection to a viewer narrowed to 500 kbit/s, neither froze. Once it ended, full quality was back after about 6 seconds with str0m and 2 with mediasoup. mediasoup switched between 270p and 135p at 20 frames per second. The str0m SFU stayed at 540p but dropped to 5 frames per second, because of the order its layers had then. A camera should lose resolution first instead, which it did in the loss tests above, and a screen share frame rate.
+
+### What forwarding packets takes
+
+This is the part of an SFU that mediasoup brings and str0m leaves to us. In the test SFU it took about 300 lines, replacing 80 that forwarded frames:
+
+- giving packets new numbers for each receiver, so that layers left out on purpose close up but lost packets stay missing and are asked for
+- the same for VP8's picture numbers. str0m writes them into the packets, so we only have to work out the numbers
+- starting a new layer at a keyframe, including packets that arrived before the keyframe's first one
+- resending audio
+
+mediasoup has about 1,500 lines of C++ for the first three. What it has that ours still lacks:
+
+| Part | State of the test SFU | What is missing |
 | --- | --- | --- |
-| 2% | 0.2 | 0, 0 |
-| 5% | 0.2 | 0.2, 0 |
-| 10% | 1.3, 1.8, 2.3 | 0.8, 0.3, 0, 0.3 |
-| 20% | 5.9, 8.8, 5.2 | 2.7, 0.2, 1.3, 4.1 |
+| Switching simulcast layers | Works | Lining up timestamps by the sender's clock instead of by arrival, and handling a layer that the sender stops |
+| Bandwidth | str0m estimates it, and about 60 lines of ours share it out | An estimate that holds up at high loss, and reacting faster than every half second |
+| Keyframe requests | Asked for until one arrives, at most every 0.3 seconds for each layer | Little |
+| Reordering | Late packets get the number they would have had | Nothing known, but only two small tests cover it |
+| Asking senders for lost packets | str0m does it, every 33 ms and up to 5 times | mediasoup asks at once and up to 10 times. Asking sooner made no difference here |
+| Resending audio | Works, but through an interface that str0m [means for testing](https://docs.rs/str0m/0.26.0/str0m/rtp/enum.RawPacket.html) | A change to str0m, or redundant audio instead |
+| Other video codecs | None | str0m only rewrites VP8. H.264, VP9, and AV1 would need their own code, which mediasoup has |
 
-The browser also had to conceal more missing audio with str0m: 13 to 15% of it at 10% loss, against 9 to 11%.
-
-- **It isn't only the bandwidth estimate.** With str0m's turned off, video still froze for 0.5 and 2.3 seconds at 10% loss, and about 3 seconds at 20%.
-- **The likely cause is how the test SFU forwards.** It takes whole frames from str0m and has them packed again, which waits for every packet of a frame and hides gaps in the audio from the receiver. mediasoup forwards each packet as it arrives. str0m can do that too, but then we have to rewrite VP8's frame numbers ourselves. This wasn't tried.
-
-When the connection to a viewer narrowed to 500 kbit/s, neither froze. Once it ended, full quality was back after about 6 seconds with str0m and 2 with mediasoup. mediasoup switched between 270p and 135p at 20 frames per second. The str0m SFU stayed at 540p but dropped to 5 frames per second, because the order I gave its layers allows that. A camera should lose resolution first instead, and a screen share frame rate.
+So the real cost isn't the first 300 lines. It is finding and fixing what only shows on bad networks, and doing so for each codec that we add.
 
 ### Switching layers and failures
 
@@ -149,7 +191,7 @@ What it taught:
 - **Joining without sending needs care.** Browsers refuse an offer without any media section, so someone who only listens, in a call where nobody sends yet, has to wait for the first stream or offer an unused section.
 - **A new SFU ID makes recovery fast.** Browsers took 5 to 6 seconds to notice a dead SFU by themselves. With the ID in the update, clients reconnected as soon as the new one was up.
 
-**One failure is unexplained.** In one run on a busy machine, the camera of a fifth participant didn't reach anyone within 12 seconds. It arrived in every run after that, including 12 in a row on a busy machine and 16 with the test SFU.
+**One failure is unexplained.** In one run on a busy machine, the camera of a fifth participant didn't reach anyone within 12 seconds. It arrived in every run after that, including 12 in a row on a busy machine, and 46 with the test SFU, 30 of them with single packets.
 
 What it doesn't show: other browsers than Chromium, real networks and NAT, more than five people, mobile clients, access that changes without leaving the server, and an SFU on another machine. No person has listened to or watched a call.
 
