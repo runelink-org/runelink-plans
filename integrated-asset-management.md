@@ -17,7 +17,7 @@ This plan records the direction for integrated asset storage, delivery, and medi
 - Home hosts request signed URLs automatically when fetching content that references assets. Clients can also request and refresh URLs through their home host, potentially in bulk.
 - A permanent asset ID identifies the entire logical upload, including its normalized original and every generated representation. At the bottom are immutable blobs of bytes. Intermediate structure and storage granularity depend on media type; their names, hierarchy, and database mapping are not fixed.
 - For supported media, the default **Download** action returns a standardized, broadly compatible version. **Download original** returns the metadata-normalized source without media re-encoding. Generic files without a normalized download representation use the original for Download.
-- **Sensitive embedded metadata, such as location, must be stripped on upload.** Leaking something like image location data would be a serious privacy failure. The generic-file implementation may skip stripping only while there are no real users beyond trusted testers; stripping must ship no later than image re-encoding. Normalize source metadata, including stripping sensitive location and capture-time fields, on the client and/or owning host. The original is the result of that normalization, not necessarily the exact uploaded bytes. Preserve it for the asset's lifetime; retaining a pre-normalization upload is not required.
+- **Sensitive embedded metadata, such as location, must be stripped on upload.** Leaking something like image location data would be a serious privacy failure. Normalize source metadata, including stripping sensitive location and capture-time fields, on the client and/or owning host. The original is the result of that normalization, not necessarily the exact uploaded bytes. Preserve it for the asset's lifetime; retaining a pre-normalization upload is not required.
 - Home hosts request URLs from owning hosts on behalf of their users and cache them per user. One user's signed URL is never served to another user.
 - Every backend, including local storage, returns compatible signed URLs for uploads and downloads. The storage abstraction exists only on the server; clients use signed URLs the same way regardless of which backend, host endpoint, or CDN they point to.
 - Assets are first-class resources and may exist independently of messages. Their metadata is **global to the asset**, never per-message or per-use.
@@ -64,7 +64,7 @@ The model must support the following responsibilities without committing to inte
 
 ### Original normalization and download behavior
 
-- Strip sensitive embedded metadata on upload, before publishing the original. Stripping must ship together with image re-encoding at the latest, and before Runelink has users beyond trusted testers. The owning host is responsible for ensuring its normalization policy has been applied, whether normalization happens on the client, owning host, or both.
+- Strip sensitive embedded metadata on upload, before publishing the original. The owning host is responsible for ensuring its normalization policy has been applied, whether normalization happens on the client, owning host, or both.
 - Metadata normalization must not re-encode image, video, or audio content. Container or metadata rewriting may change file bytes and size without changing encoded media content.
 - Distinguish sensitive capture dates and location timestamps from timing required for playback, synchronization, and subtitles. Preserve interpretation information such as orientation, color profiles, and HDR signaling when needed to display unchanged media correctly.
 - Embedded file metadata is separate from editable asset descriptions, alt text, and `custom`. Removing embedded fields does not remove those database fields.
@@ -154,7 +154,7 @@ The generic-file release may serve originals as its only download. Its access co
 
 ### Open decisions
 
-- Define which embedded metadata to remove, which formats can be sanitized, and what happens when sanitization cannot meet the no-re-encoding requirement. Stripping sensitive metadata on upload is required no later than image re-encoding; only the specifics are open.
+- Decide what to do with the metadata of formats that aren't stripped yet: TIFF and raw photos, GIFs, audio files, and videos other than MP4 and QuickTime. JPEG, PNG, WebP, HEIF, and AVIF images and MP4 and QuickTime videos are stripped when they are uploaded, by overwriting their metadata in place. They are refused if they are damaged so that it can't be found.
 - Decide whether original access can be restricted separately from preview or default-download access.
 - Before shipping normalized media downloads, settle processing profiles, eager versus on-demand generation, and retirement of obsolete outputs.
 - Choose intermediate media structures and database granularity during media-specific implementation, informed by performance measurements.
