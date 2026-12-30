@@ -4,6 +4,8 @@ This plan covers an adapter host that lets a person read and send Signal message
 
 Nothing here is a confirmed decision yet. Research was done on 2026-12-24 against `runelink-core` at `c2aa0fd` and the sources at the end. Statements were checked in code or a source unless marked *(inferred)*. Nothing was run against Signal.
 
+An experimental adapter was built on 2026-12-30 in [runelink-signal](https://github.com/runelink-org/runelink-signal), as a stack of open pull requests that isn't reviewed or merged. It was only tested with a simulated Signal. Where it had to choose something, this plan marks the choice as *(proposed)*. Those are the builder's choices, not decisions, and the open questions below are still open.
+
 ## Direction from the issue
 
 - The adapter is a federated host, a fork of `runelink-server`.
@@ -18,7 +20,7 @@ Nothing here is a confirmed decision yet. Research was done on 2026-12-24 agains
 | Hosting | Self-run only at first, with one person per adapter host. Don't offer it to others until the legal and isolation questions are settled. |
 | The person's identity | Their real `UserRef`, such as `alice@runelink.chat`, is the member and author in every conversation. |
 | Contacts | One adapter user per Signal account, named by its ACI. Names shown to people come from display names ([#20](https://github.com/runelink-org/runelink/issues/20)). |
-| Groups | Mirror the roster and roles from Signal. Changes made in Runelink are refused at first, and later sent to Signal before they are stored. |
+| Groups | Mirror the roster and roles from Signal. Changes made in Runelink are sent to Signal first, and what Signal then reports is stored *(proposed)*. |
 | First version | Text in existing conversations, both ways, with edits, deletes, and replies. |
 | Agents | No agent access in the first version. Afterwards, start with reading only and have a person approve what is sent. |
 
@@ -44,6 +46,7 @@ Two findings matter most:
 - **presage** would keep everything in Rust, but it needs group changes added and tracks Signal with fewer people. It also acknowledges a message even if storing it fails.
 - **mautrix-signal** is the most proven bridge. `signalmeow` would need a Go sidecar, as Google Messages does in [#174](https://github.com/runelink-org/runelink/issues/174), so the two could share one. Reusing mautrix's whole bridge framework isn't worth it, because its interface is built from Matrix rooms and events.
 - Keep signal-cli behind a small internal interface, so that replacing it doesn't touch the rest of the adapter.
+- **Its HTTP daemon has no password.** Any user or program on the same machine can read and send as the person, so the adapter needs a machine that only they use *(proposed for self-run)*. Hosting for others would need it isolated.
 
 ### Licenses
 
@@ -93,8 +96,11 @@ These are points to check, not legal advice.
 
 - Signal's admin and member roles map directly to `DmChannelRole`.
 - Runelink lets any member add people and only admins change the title. Signal lets each group choose. The adapter should send the change to Signal, let Signal decide, and store the result.
+- Leaving a group in Runelink also removes the adapter's copy. Leaving it on the phone keeps the copy, but nothing can be sent *(proposed)*.
 - Pending invites, join requests, group links, bans, and announcement-only groups have no Runelink equivalent. Handle them on the phone. Sending to an announcement-only group fails with Signal's error.
 - Group DMs allow 1,024 members by default, which should fit Signal's limit *(the limit itself wasn't confirmed)*.
+
+A one-to-one DM channel appears with its first message, whoever sends it, and groups appear right after linking *(proposed)*.
 
 ## Messages
 
@@ -115,10 +121,14 @@ These are points to check, not legal advice.
 | Calls | Not yet ([#23](https://github.com/runelink-org/runelink/issues/23)) | Dropped, including missed call notices |
 | Polls, pins, stories, payments | No | Dropped |
 
-- **Sending:** the adapter saves the request, sends it to Signal, then stores the message. A failed send returns an error, and no message appears. Saving the idempotency key first stops a retry from sending twice.
-- **Receiving:** Signal identifies a message by author and timestamp. Turning that pair into the message's idempotency key makes replays harmless, using the unique key that already exists.
+- **Sending** *(proposed)*: the adapter stores the message and an outbox entry together, answers right away, and sends in the background, one at a time. This replaces the earlier idea of sending before storing, which would have made clients wait for Signal and lost messages while signal-cli restarts.
+    - The client's idempotency key stops a retry from storing, and so sending, a message twice.
+    - An entry is marked before it is handed to signal-cli. If the adapter or signal-cli stops before the answer, nobody can know whether Signal got the message, so it isn't sent again.
+    - A failed or uncertain send is told as a reply from the `signal` user in the same DM channel, with the reason. Runelink has no delivery state for messages, and that would be nicer (core item 11).
+    - A message waits for as long as signal-cli is down, and deleting it before it is sent cancels it.
+- **Receiving:** Signal identifies a message by author and timestamp. The adapter stores that pair with the message, in the same transaction, for every version of it. That makes replays harmless, and edits, deletes, and quotes find their message. A message that is deleted before it arrives is remembered too.
 - **Disappearing messages** count from arrival because the adapter can't reliably tell when something was read. A short timer can therefore end before the person sees the message in Runelink, but the phone still has it.
-- **Changed safety numbers:** signal-cli blocks sending to a contact whose key changed until it is trusted. Trust new keys automatically and have the `signal` user mention the change.
+- **Changed safety numbers:** signal-cli blocks sending to a contact whose key changed until it is trusted. Trust new keys automatically and have the `signal` user mention the change *(proposed)*, as Signal's own apps do. signal-cli has an option for this.
 
 ## Storage and backup
 
@@ -139,7 +149,14 @@ These are points to check, not legal advice.
 
 ## What the adapter needs from core
 
-The first five items are needed for the first version. Item 2 stays in the adapter's fork.
+The first five items were thought to be needed for the first version. The experimental adapter shows which of them it could do without:
+
+- **Items 1 and 3** are the first two pull requests of its stack. They don't mention Signal and could go to core, if wanted there.
+- **Item 2** wasn't needed. An outbox that is written along with the change takes its place, with small additions to `ops` for changes to groups.
+- **Item 4** is in core by now.
+- **Item 5** is only worked around. When a home host asks the adapter to accept a one-to-one DM channel that it owns itself, the adapter refuses and opens the right one on its own host. Clients show an error first.
+- **Item 6** is done for messages that arrive late, up to the present, in the fork only.
+- **Item 7** works from the phone to Runelink. The other direction needs core.
 
 | Need | Today | Change |
 | --- | --- | --- |
@@ -153,12 +170,15 @@ The first five items are needed for the first version. Item 2 stays in the adapt
 | **8. Acting for a user** | A request acts only as its own user. | Limited access for agents to act for a person. |
 | **9. Describing a host** | Capabilities apply to a whole connection, and nothing says a host is an adapter. | A host description that clients can show, such as "Signal, not end-to-end encrypted here", and which actions a channel supports. |
 | **10. Private hosts** | Home hosts fetch the adapter's keys from its public address, and public hosts refuse private ones (`PeerPolicy`). | [#145](https://github.com/runelink-org/runelink/issues/145), so that a home machine doesn't need a public HTTPS address. |
+| **11. Delivery state** | A message has no state after it is stored. | A way for the channel's host to say that a message is waiting, failed, or uncertain. Every adapter needs this. |
 
 - **Attachments** need #9. Everyone's uploads to a DM channel are stored on its owning host. When that isn't the adapter, it must read the files from that host. It can probably ask on behalf of the contact, who is also a participant *(inferred)*. Group DMs work the same way.
 - **Smaller gaps:** contacts always look offline, since Signal has no presence and nothing means "unknown". Updates to a home host that is down are dropped ([#88](https://github.com/runelink-org/runelink/issues/88)), though clients can still fetch the messages.
 - The full composable data layer ([#32](https://github.com/runelink-org/runelink/issues/32)) **isn't needed.** Signal can't be queried for old messages, so the adapter needs its own database anyway.
 
 ## Phases
+
+The experimental adapter covers phases 2 and 3, apart from attachments, reactions, and telling the phone what was read in Runelink. The live test in phase 1 still has to happen, and could change any of it.
 
 1. **Live test:** signal-cli only, with no Runelink code. See the steps below.
 2. **First useful version:** one person, self-run, linked from the terminal. Text both ways in existing one-to-one and group chats, with edits, deletes, replies, disappearing messages, and placeholders for everything else. The group roster is read-only. Needs core items 1 to 5.
@@ -167,16 +187,19 @@ The first five items are needed for the first version. Item 2 stays in the adapt
 
 ## Open questions
 
+The experimental adapter doesn't settle any of these. It was built for the simplest answers: a self-run host for one person, a warning about the home host in its setup guide, no history, and nothing special for agents, which can read and send if they use the person's account.
+
 1. Is it acceptable that `runelink.chat` can read the Signal messages of anyone who uses it as their home host, given the warning above?
 2. Should agents get access to Signal at all? If so, is reading plus approved sending enough, and is acting for a user the right general design?
 3. Is a first version without history acceptable? If history is essential, start with `signalmeow` and move core item 6 into the first version.
-4. Should the first version wait for display names, or start with a temporary workaround?
-5. Will Google Messages (#174) be built with a Go sidecar? If it comes first, `signalmeow` becomes the better choice here too.
-6. Where does it run: a cloud host, or a home machine, which needs core item 10 or a public address?
+4. Will Google Messages (#174) be built with a Go sidecar? If it comes first, `signalmeow` becomes the better choice here too.
+5. Where does it run: a cloud host, or a home machine, which needs core item 10 or a public address?
+6. Is a reply from the `signal` user the right way to show a failed send until core has delivery state, or should that come first?
+7. Should a changed safety number be trusted automatically?
 
 ## First live test
 
-This needs a phone with Signal. Use a real account only if there is no spare one.
+This needs a phone with Signal. Use a real account only if there is no spare one. [The adapter's setup guide](https://github.com/runelink-org/runelink-signal/pull/12) has the steps for testing it as a whole, and [its simulator's README](https://github.com/runelink-org/runelink-signal/pull/4) lists every assumption about signal-cli to check along the way. To test signal-cli alone first:
 
 1. Check that the account has fewer than five linked devices.
 2. Install the current signal-cli on the machine that would run the adapter, with its data directory readable only by that user.
@@ -184,7 +207,7 @@ This needs a phone with Signal. Use a real account only if there is no spare one
 4. Start the daemon with `--http` on localhost only. Check that contacts and groups arrive with names, ACIs, and roles.
 5. With one willing contact and a small test group, exchange text, an edit, a delete, a reply, a photo, and a disappearing message. Also send from the phone and read a message there, and record the JSON for each.
 6. Stop the client that reads events, receive messages, and reconnect with the last event ID. Then repeat while stopping signal-cli itself.
-7. Measure memory use and how long a group send takes. Federation requests time out after 30 seconds.
+7. Measure memory use and how long a group send takes. Federation requests time out after 30 seconds, which matters for group changes, since those wait for Signal.
 8. Remove the device from the phone. Record what signal-cli reports, then delete its data directory.
 
 ## Sources
