@@ -14,7 +14,7 @@ This plan records the direction for integrated asset storage, delivery, and medi
 - Referencing an asset never grants access to it. Users who cannot read the asset store see a referenced asset as private or unauthorized, just as they would a referenced message from a channel they cannot read.
 - Asset bytes fall under the [bulk data exception](architecture.md#bulk-data-exception). Signed URLs are issued through the home host, and clients upload and download bytes directly from the endpoints the owning host designates.
 - Assets have permanent IDs that map to short-lived signed URLs, valid for about five minutes. Each user receives their own unique signed URL for rate limiting and auditing.
-- Home hosts request signed URLs automatically when fetching content that references assets. Clients can also request and refresh URLs through their home host, potentially in bulk.
+- Home hosts request signed URLs automatically when fetching content that references assets, and by default only reply once they have them, so that simple clients and agents need a single request. Clients that can receive updates can allow URLs that take longer to follow in one. Clients can also request and refresh URLs through their home host, potentially in bulk.
 - A permanent asset ID identifies the entire logical upload, including its normalized original and every generated representation. At the bottom are immutable blobs of bytes. Intermediate structure and storage granularity depend on media type; their names, hierarchy, and database mapping are not fixed.
 - For supported media, the default **Download** action returns a standardized, broadly compatible version. **Download original** returns the metadata-normalized source without media re-encoding. Generic files without a normalized download representation use the original for Download.
 - **Sensitive embedded metadata, such as location, must be stripped on upload.** Leaking something like image location data would be a serious privacy failure. Normalize source metadata, including stripping sensitive location and capture-time fields, on the client and/or owning host. The original is the result of that normalization, not necessarily the exact uploaded bytes. Preserve it for the asset's lifetime; retaining a pre-normalization upload is not required.
@@ -47,8 +47,9 @@ The following records the implementation approach discussed. Exact schemas, endp
 - Distinguish editable descriptive metadata from host-verified technical facts. Preserve declared and detected MIME types separately; use verified properties for serving and processing decisions. Keep canonical MIME types normalized and codec details separate.
 - Record technical facts for the actual representation being served. An asset can encompass several MIME types, dimensions, and codecs; the searchable asset-level MIME type should describe its normalized original rather than imply that all representations share a format.
 - Track metadata versions and use optimistic concurrency for updates. Metadata edits are pushed as normal updates to clients and peer hosts that hold copies, independently of URL caches.
-- The storage backend trait produces signed upload and download URLs with explicit expiry that behave compatibly across backends, including resumable uploads and ranged downloads. Backend-specific mechanisms, such as presigned or multipart object-storage operations, stay behind the trait and must not change client behavior. The exact trait methods remain open.
-- Record the storage backend and private key per blob. Changing the configured backend affects new uploads; existing blobs remain readable. Background migration can move bytes without changing asset IDs.
+- The storage backend trait stores, sizes, and deletes files, and signs URLs to download them with. Each backend decides how it signs, and whether it has the URLs at once or only later, such as after a request to a service. Local storage signs at once, and S3-compatible storage defers. Backend-specific mechanisms stay behind the trait and must not change client behavior, including ranged downloads and, later, resumable uploads.
+- Clients upload to the host whichever backend it has, since it has to normalize files before anyone can use them. It then hands each file to the backend before it confirms the upload.
+- A host has one backend. When it starts with another than local storage, it first moves the files that it has on its disk there, without changing asset IDs. So where a file is needs no record.
 - Internal blob deduplication and reuse across representations must not merge asset permissions or metadata.
 
 The model must support the following responsibilities without committing to intermediate entity names or one database row per encoded object:
@@ -82,7 +83,7 @@ The model must support the following responsibilities without committing to inte
 
 1. Allocate an asset and upload session in an asset store through the user's home host, which forwards the request to the asset store's owning host when needed.
 2. The owning host checks asset store permissions and quotas and returns transfer instructions with expiry and required headers.
-3. Transfer directly using the signed URLs returned by the owning host's configured storage backend, such as presigned object-storage operations or the owning host's upload endpoint for local storage. This applies to remote users as well.
+3. Upload directly to the owning host with the signed URL it returned. This applies to remote users as well. Movie-sized files may later need to go to a storage service directly, and be normalized there.
 4. Complete through the same application request path. Verify object existence, size, digest, session ownership, and actual stored content. Apply or verify required metadata normalization before publishing the immutable original.
 5. Publish the asset in its asset store once its original is ready. Messages in the store's channel, including the one it was uploaded with, may then reference it. Derivative generation can continue after publication.
 
@@ -154,7 +155,7 @@ The generic-file release may serve originals as its only download. Its access co
 
 ### Open decisions
 
-- Decide what to do with the metadata of formats that aren't stripped yet: TIFF and raw photos, GIFs, audio files, and videos other than MP4 and QuickTime. JPEG, PNG, WebP, HEIF, and AVIF images and MP4 and QuickTime videos are stripped when they are uploaded, by overwriting their metadata in place. They are refused if they are damaged so that it can't be found.
+- Decide what to do with the metadata of formats that aren't stripped yet: TIFF and raw photos, audio files, and videos other than MP4 and QuickTime. JPEG, PNG, GIF, WebP, HEIF, and AVIF images and MP4 and QuickTime videos are stripped when they are uploaded, by overwriting their metadata in place. They are refused if they are damaged so that it can't be found.
 - Decide whether original access can be restricted separately from preview or default-download access.
 - Before shipping normalized media downloads, settle processing profiles, eager versus on-demand generation, and retirement of obsolete outputs.
 - Choose intermediate media structures and database granularity during media-specific implementation, informed by performance measurements.
