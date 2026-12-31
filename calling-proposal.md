@@ -8,7 +8,7 @@ Terms are from [Runelink architecture](architecture.md#terminology) and the [cal
 
 **Proposed:**
 
-- **SFU:** our own small SFU built on the str0m library, at least for voice, in the `runelink-server` binary, run as a child process.
+- **SFU:** our own small SFU built on the str0m library, for voice and video, in the `runelink-server` binary, run as a child process.
 - **Negotiation:** clients make every offer, and the SFU answers. Everything is a request with one reply.
 - **State:** the owning host sends the whole call each time it changes. There are no join, leave, or stream events to miss or reorder.
 - **Reconnecting:** always a new media connection with a new join token, which takes over the participant's place in the call.
@@ -28,14 +28,15 @@ flowchart LR
 
 str0m does WebRTC itself: ICE, DTLS, SRTP, retransmission, and bandwidth estimation. We would own what an SFU adds: sockets, who receives what, choosing layers, and renumbering packets and lining up timestamps when switching between them. The [research](calling-research.md) compares it with the alternatives. mediasoup is the one to use instead if we would rather own less media code and accept a harder build.
 
-**Packet loss** was the condition for this choice, and was [tested again](calling-research.md#bad-networks) with single packets instead of whole frames:
+**Packet loss** was the condition for this choice, and was [tested again](calling-research.md#bad-networks) after finding [why video was worse](calling-research.md#why-video-was-worse) than with mediasoup:
 
-- **Audio** meets it. It was as good as with mediasoup, and better with redundant audio.
-- **Video** doesn't meet it yet. It froze more and showed fewer frames than with mediasoup at 5% loss and above, for a reason that isn't fully known.
+- **Audio** meets it. Less was lost to the listener than with mediasoup as it was tested.
+- **Video** meets it up to 10% loss each way, both random and in bursts. It was about level with mediasoup, after about 100 lines of fixes in our own code and no change to str0m.
+- **At 20% each way**, video is still worse than with mediasoup. It showed fewer frames and froze longer, and the reason isn't fully known.
 
-So the recommendation stays for voice, but not for video as it is now. Build voice on str0m first, which is also the calling plan's [order](voice-and-video-calling.md#implementation-priorities), and repeat the test before building video. If video isn't close to mediasoup by then, change to mediasoup. The protocol below should stay, since the host could translate SDP for it, but that is extra code to write.
+So the recommendation is now str0m for video too. With 20% each way, more than a third of the packets between two people are lost, and mediasoup's video was mostly down to 135p then too. The tests used one machine and headless Chromium, so before video ships, repeat them with other browsers and a real bad connection. The protocol below should stay if we ever change to mediasoup, since the host could translate SDP for it, but that is extra code to write.
 
-If good video on bad networks matters more than an easy build, or a possible change later isn't acceptable, mediasoup is the better choice from the start. The research lists [what our own forwarding still lacks](calling-research.md#what-forwarding-packets-takes).
+mediasoup is the better choice from the start if video on very bad networks matters more than an easy build, or if we don't want to find and fix problems like these ourselves. There will be more of them, and the research lists [what our own forwarding still lacks](calling-research.md#what-forwarding-packets-takes).
 
 ## SFU deployment
 
@@ -233,7 +234,7 @@ Clients also say how large they show each video, and whether it is visible, as a
 
 - WebRTC browsers [must support](https://www.rfc-editor.org/rfc/rfc7742#section-5) VP8 and H.264, and [Opus](https://www.rfc-editor.org/rfc/rfc7874#section-3). One video codec means that everyone can receive everything, so no one has to advertise what they support.
 - VP8 supports temporal layers, which the SFU can drop without decoding. Chrome and Safari let a page [ask for them](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/addTransceiver#browser_compatibility). Firefox doesn't, so assume that it may only send one.
-- Opus should be sent with redundant audio ([RED](https://www.rfc-editor.org/rfc/rfc2198)) where browsers support it, since that did [best with packet loss](calling-research.md#bad-networks).
+- Opus should be sent with redundant audio ([RED](https://www.rfc-editor.org/rfc/rfc2198)) where browsers support it, since it repairs [packet loss](calling-research.md#bad-networks) without waiting for a round trip. Asking for lost audio again did about as well in the tests, where the delay was short.
 - H.264 would save battery on devices that encode only it in hardware, and VP9 or AV1 would save bandwidth. Adding one later doesn't change the protocol, once each client can say what it supports, but the SFU's forwarding needs [its own code](calling-research.md#what-forwarding-packets-takes) for each.
 
 | Stream | Layer | Resolution | Frame rate | Bitrate |
@@ -305,7 +306,7 @@ Everything else above follows from these or is easy to change later.
 
 | Decision | Recommendation | What depends on it |
 | --- | --- | --- |
-| **1. Which SFU?** | str0m with our own forwarding code, for voice first. Before building video, test packet loss again, and change to mediasoup if it isn't close to it. mediasoup from the start if video on bad networks matters more than an easy build | All media work, and whether the protocol can carry SDP as planned |
+| **1. Which SFU?** | str0m with our own forwarding code, for voice and then video. mediasoup from the start if video on very bad networks matters more than an easy build | All media work, and whether the protocol can carry SDP as planned |
 | **2. Who makes offers?** | Always the client | The signaling messages, for good. Changing it later breaks every client |
 | **3. Whole-call updates, or an event for each change?** | Whole calls | The signaling messages, and how large calls can get |
 | **4. JWT or random join tokens?** | JWTs signed with the host's key | The internal API. Easy to change, since clients only pass the token on |
