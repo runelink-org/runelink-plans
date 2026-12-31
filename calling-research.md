@@ -126,13 +126,13 @@ Loss was added in each direction between the browsers and the SFU, with 20 ms of
 | 10%, in bursts | 10% (9–11) | 1.7% (1–2.9) | 9% (7–12) | 1.4% (0.7–1.5) |
 | 20%, in bursts | 18% (16–24) | 7.6% (6.5–9.2) | 16% (14–17) | 5.5% (2.1–8) |
 
-- **5 and 10%:** the fixed SFU is about level with mediasoup. At 5% random loss, it showed about one frame per second less, but mostly at 540p, where mediasoup mostly showed 270p. The part about bursts is less certain, with fewer runs.
-- **20% isn't solved.** With random loss, the fixes brought a few more frames, but no fewer freezes, and with bursts there was no clear difference. mediasoup showed more frames in both cases. At this loss, more than a third of the packets between two people are lost. Both dropped to low resolutions, mostly 135p. Why the rest of the gap remains is unknown. Always sending all frames of the lowest resolution was tried in two runs of each kind, without a clear result.
+- **5 and 10%:** the fixed SFU is about level with mediasoup. At 5% random loss, it showed about one frame per second less, but ended at 540p in 5 of 6 runs, where mediasoup ended at 270p in 5 of 6. It also needed more keyframes, which probably means that it changed resolution more often. The part about bursts is less certain, with fewer runs.
+- **20% isn't solved.** With random loss, the fixes brought a few more frames, but the time frozen didn't fall (2.2 seconds instead of 1.3, with overlapping ranges), and with bursts there was no clear difference. mediasoup did better in both cases. At this loss, more than a third of the packets between two people are lost. Both dropped to low resolutions, mostly 135p. Why the rest of the gap remains is unknown. Always sending all frames of the lowest resolution was tried in two runs of each kind, together with the 5 ms requests below, without a clear result.
 - **Audio can be equal.** The fixed SFU sends lost audio again on both parts of the way. mediasoup only asks the sender for it by default, but does as well once its `enable_rtx` option is set for each listener.
 - **Redundant audio** ([RED](https://www.rfc-editor.org/rfc/rfc2198)), where each packet repeats the one before it, was measured a day earlier, without asking the sender again: 0.5, 3 and 10% was concealed at 5, 10 and 20% random loss. It doesn't have to wait for a round trip, so it should do relatively better on slow connections. It can't repair most of a longer burst. Neither was tested, nor were both together.
-- **An older version** that forwarded whole frames did differently a day earlier. At 20% it froze for 6.6 seconds, but showed 13 frames per second.
+- **An older version** that forwarded whole frames did differently a day earlier. At 10% it showed all 20 frames per second, but froze for 1.7 seconds. At 20% it showed 13, and froze for 6.6.
 
-These runs are less independent than they look. Each call went through 5, 10, and then 20% without starting again, and 5% began about 6 seconds after the video did. That is a disadvantage for the version before the fixes, which needed about 10 seconds to synchronize audio and video. Only one delay was tested.
+These runs are less independent than they look. Each call went through 5, 10, and then 20% without starting again, and the measurement at 5% began about 6 seconds after the video did. That is a disadvantage for the version before the fixes, which needed about 10 seconds to synchronize audio and video. Only one delay was tested.
 
 **The corrected version:** a review of the fixes then found two mistakes in them, about media sections that are used again for another person and about recovering after nothing arrives for a while. Both were corrected, and the SFU now also repeats its request for a keyframe. That version, on str0m as released, took turns with mediasoup in 4 more runs of each kind:
 
@@ -151,11 +151,13 @@ These runs are less independent than they look. Each call went through 5, 10, an
 | 20%, in bursts | Seconds frozen | 2.6 (2.2–2.8) | 1.7 (0.7–4.6) | 0.9 (0–2.3) |
 | | Frames per second | 11 (6–13) | 11 (9–17) | 16 (13–18) |
 
-It did about as well as in the first table, with one or two frames per second less than mediasoup in most cases, and is still worse at 20%.
+- **At 5 and 10%**, it showed about one frame per second less than mediasoup in three of four cases, and in all four with `enable_rtx`.
+- **At 20%**, it showed 9 and 11, against 13 and 11 with mediasoup, and 15 and 16 with `enable_rtx`. Whether that option really helps video, or this is chance, is unknown.
+- **The corrections themselves weren't tested.** These runs show that they did no harm, but include neither of the two situations.
 
 #### Why video was worse
 
-Tests with loss in only one direction, and a log of every packet, showed these problems. Fixed together, they closed most of the gap at 5 and 10%:
+Tests with loss in only one direction, and a log of every packet, showed these problems. Fixed together, they closed most of the gap at 10%. At 5%, they removed most of the freezes, and about half of the difference in frames, which was small and varied between rounds:
 
 | Cause | What happened | Fix |
 | --- | --- | --- |
@@ -168,10 +170,10 @@ Tests with loss in only one direction, and a log of every packet, showed these p
 
 - **Buffering was checked in two more ways.** With audio and video put in separate streams, mediasoup's buffer fell from about 100 to 20 ms at 5% loss, and it showed 17.6 instead of 19.1 frames per second. And with only the first fix, but a buffer of 150 ms set in the browser, our SFU showed 19 instead of 16 at 5%, and 16 instead of 13 at 10%.
 - **How much each fix adds** wasn't measured. The first two alone brought no improvement at 5 and 10% in three rounds.
-- **It costs delay.** At 5 and 10%, the larger buffer shows video about 55 to 90 ms later, as with mediasoup.
+- **It costs delay.** At 5 and 10%, the larger buffer shows video about 50 to 95 ms later, as with mediasoup.
 - **One stream for each participant** is enough for this test, but would also tie a shared screen to the microphone. The real SFU needs one for camera and microphone, and another for a share and its sound.
-- **The 0.4 seconds are only right for short delays.** str0m waits a round trip between its requests, so on a slow connection the limit has to grow with it. Otherwise, the SFU asks for keyframes that aren't needed.
-- **Asking sooner for lost packets** is still an open question. str0m asks at most every 33 ms, which has no setting. With 5 ms, in a changed copy, the results with all fixes were the same within the spread. With only the first two, it had helped at 10% but not at 20%.
+- **The 0.4 seconds are only right for short delays.** str0m waits a round trip between its requests, so on a slow connection the limit has to grow with it. Otherwise, the SFU asks for keyframes that aren't needed. It already does so when only a frame of a higher temporal layer is lost, which the real SFU should tell apart.
+- **Asking sooner for lost packets** is still an open question. str0m asks at most every 33 ms, which has no setting. With 5 ms, in a changed copy, video with all fixes was the same within the spread. With only the first two, it had helped at 10% but not at 20%.
 - **For str0m:** nothing here is clearly a bug in it. Two things would help and could be suggested to its authors: choosing the stream's name in an answer, and an event when it gives up on a packet. Until then, the SFU changes the name in the finished SDP and counts missing packets itself.
 
 When the connection to a viewer narrowed to 500 kbit/s, neither froze. Once it ended, full quality was back after about 6 seconds with str0m and 2 with mediasoup. mediasoup switched between 270p and 135p at 20 frames per second. The str0m SFU stayed at 540p but dropped to 5 frames per second, because of the order its layers had then. A camera should lose resolution first instead, which it did in the loss tests above, and a screen share frame rate. This wasn't measured again after the fixes.
@@ -194,7 +196,7 @@ mediasoup has about 1,500 lines of C++ for the first three. What it has that our
 | Bandwidth | str0m estimates it, and about 60 lines of ours share it out | An estimate that holds up at high loss, and reacting faster than every half second, except when a layer stops |
 | Keyframe requests | Asked for until one arrives, at most every 0.3 seconds for each layer | Little |
 | Reordering | Late packets get the number they would have had | Nothing known, but only two small tests cover it |
-| Asking senders for lost packets | str0m does it, every 33 ms and up to 5 times | mediasoup asks after 10 ms and up to 10 times. When str0m gives up, the SFU now asks for a keyframe |
+| Asking senders for lost packets | str0m does it, every 33 ms and up to 5 times | mediasoup asks after at least 10 ms and up to 10 times. When str0m gives up, the SFU now asks for a keyframe |
 | Resending audio | Works, but through an interface that str0m [means for testing](https://docs.rs/str0m/0.26.0/str0m/rtp/enum.RawPacket.html) | A change to str0m, or redundant audio instead |
 | Other video codecs | None | str0m only rewrites VP8. H.264, VP9, and AV1 would need their own code, which mediasoup has |
 
