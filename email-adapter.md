@@ -26,8 +26,9 @@ What it gives up:
 1. **[Message profiles and displayed times](profiles.md)** (#267) in core, the SDKs, the CLI, the MCP tools, and the web client.
 2. **Signing in again after a reconnect** in `runelink-client`, which every bot needs. Connections reconnect on their own today, but each client has to authenticate again.
 3. **The bot, reading only:** one forum per mailbox, new emails as they arrive, and open and closed posts from the mailbox.
-4. **Replies and closing.**
-5. **Settings in a document,** then attachments once [#9](https://github.com/runelink-org/runelink/issues/9) is done, then OAuth.
+4. **Settings in a document,** with commands and a live status.
+5. **Old unread emails,** regardless of `history_days`.
+6. **Replies and closing,** then OAuth.
 
 These aren't needed first:
 
@@ -64,9 +65,17 @@ On each start and reconnect, the bot compares the open and closed posts with the
 
 ### Settings
 
-A `settings` document in the server lists its mailboxes as JSON, and a `status` document says how syncing goes, as in the fork. The first version can read a config file instead.
+Everything except logins is in the server, so that the bot can move to another machine with a single file:
 
-Passwords are [an open question](#open-questions), since the bot can't take them out before the document is stored.
+- **A `settings` document** lists the accounts as JSON. Each gets its own forum, which its metadata ties to the address. Its title is in the settings too, and renaming the forum changes it there.
+- **A `commands` channel** takes commands from admins, such as `/add`, `/set`, and `/reload`, so that nobody has to edit JSON. The bot also says there what changed after someone edited the document.
+- **A `status` document** shows how syncing each account goes, including missing passwords.
+- **A backup document** only exists while the settings can't be parsed. The bot goes on with the last ones that worked, and keeps them there.
+- **One version number** covers how the bot stores everything in the server, not each forum, since a later version may also change which forums there are, such as one for spam. It is in the metadata of the settings document, where nobody changes it by accident. Each migration decides itself how to keep track of what it did already.
+
+The logins are in a file on the bot's machine: its own API token and server, and the mail server, username, and password of each address. A `login` command writes them. Mail servers are there because another admin could otherwise have a password sent to one of theirs, and the bot's server because nobody else should decide where emails go.
+
+Limits that whoever runs the bot sets for others, such as on delays, could go in an optional config file once someone hosts it for others.
 
 ## What to take from the fork
 
@@ -225,7 +234,7 @@ The mailbox stays authoritative for mail, and the host stores the synced copy as
 
 ## Security
 
-- **Credentials:** keep them in a local file that only the bot's user can read, along with its API token. See the [open question](#open-questions) on how they get there.
+- **Credentials:** they are only in a local file that only the bot's user can read, along with its API token. They never go to the host, not even for a moment, so they can't be entered in the app.
 - **Prompt injection:** treat every email as untrusted input that may try to instruct an agent. No filter fixes this, so limit what an agent can do after reading one: it can draft, but not send. Google also requires protection against prompt injection from apps that use its data.
 - **Who may send:** the server's admins, so agents should be normal members. Their emails go to the Drafts folder, where the person reviews and sends them from any mail client. No approval UI is needed.
 - **Spoofed senders:** show the provider's DMARC result in metadata. Only trust `Authentication-Results` headers from the provider's own server name, since senders can forge others. Always show the address along with the display name.
@@ -254,7 +263,6 @@ The fork uses the first three. `async-imap` reports some refused commands and lo
 
 ## Open questions
 
-- **Where do passwords go?** I recommend letting admins enter them in the settings document, as in the fork. The bot moves them to a local file and replaces them with `(saved)`. The host and connected members can see them briefly, so this only suits a private server on a host you trust. The alternative is the bot's config file only, which exposes nothing but can't be done from the app.
 - **How do people send from the web client?** It can't set the `email` metadata yet, so sending needs the CLI or the API. A command such as `/send` in the message would work in every client, and would go with others such as `/reload` and `/help`.
 - **Should messages be notes or emails by default?** They were notes in the fork, since an email can't be unsent.
 - **Is shared read state (design C) worth adding to the core?** It would also suit shared support inboxes. Otherwise unread state stays per user and won't match other mail clients.
