@@ -4,7 +4,7 @@ This plan covers an adapter host that lets a person read and send Signal message
 
 Nothing here is a confirmed decision yet. Research was done on 2026-12-24 against `runelink-core` at `c2aa0fd` and the sources at the end. Statements were checked in code or a source unless marked *(inferred)*. Nothing was run against Signal.
 
-An experimental adapter was built on 2026-12-30 in [runelink-signal](https://github.com/runelink-org/runelink-signal), as a stack of open pull requests that isn't reviewed or merged. It was only tested with a simulated Signal. Where it had to choose something, this plan marks the choice as *(proposed)*. Those are the builder's choices, not decisions, and the open questions below are still open.
+An experimental adapter was built on 2026-12-30 in [runelink-signal](https://github.com/runelink-org/runelink-signal), and is merged there as of 2027-01-02. It was only tested with a simulated Signal, never with a real account. Where it had to choose something, this plan marks the choice as *(proposed)*. Those are the builder's choices, not decisions, and the open questions below are still open.
 
 ## Direction from the issue
 
@@ -112,9 +112,10 @@ A one-to-one DM channel appears with its first message, whoever sends it, and gr
 | Quotes | Replies within one channel | Yes. Quote as text when the original isn't stored |
 | Formatting and mentions | Plain text | Plain text, with mentions as names |
 | Disappearing messages | No timers, but deleting clears the text | Yes. Delete when the timer ends, counted from arrival |
-| Attachments, stickers, voice notes | Not until assets exist ([#9](https://github.com/runelink-org/runelink/issues/9)) | A placeholder, such as "Photo, open Signal to view" |
-| View-once media | No | A placeholder. Never store it, even later |
-| Reactions | No ([#43](https://github.com/runelink-org/runelink/issues/43)) | Dropped |
+| Attachments, voice notes | Yes ([#9](https://github.com/runelink-org/runelink/issues/9)) | Both ways, up to 100 MiB for a message from here. signal-cli downloads everything before the adapter can check limits |
+| Stickers | No | A placeholder, such as "Sticker, open Signal to view" |
+| View-once media | No | A placeholder. signal-cli downloads it, and the adapter deletes that right away |
+| Reactions | Yes ([#43](https://github.com/runelink-org/runelink/issues/43)) | Both ways, with one for each person and message, as in Signal |
 | Read state from the phone | Works over the existing protocol | Second phase |
 | Delivery and read receipts from others | No | Dropped |
 | Typing | Yes | Second phase |
@@ -173,17 +174,17 @@ The first five items were thought to be needed for the first version. The experi
 | **10. Private hosts** | Home hosts fetch the adapter's keys from its public address, and public hosts refuse private ones (`PeerPolicy`). | [#145](https://github.com/runelink-org/runelink/issues/145), so that a home machine doesn't need a public HTTPS address. |
 | **11. Delivery state** | A message has no state after it is stored. | A way for the channel's host to say that a message is waiting, failed, or uncertain. Every adapter needs this. |
 
-- **Attachments** need #9. Everyone's uploads to a DM channel are stored on its owning host. When that isn't the adapter, it must read the files from that host. It can probably ask on behalf of the contact, who is also a participant *(inferred)*. Group DMs work the same way.
+- **Attachments:** everyone's uploads to a DM channel are stored on its owning host. When that isn't the adapter, it must read the files from that host. It can probably ask on behalf of the contact, who is also a participant *(inferred)*. Group DMs work the same way.
 - **Smaller gaps:** contacts always look offline, since Signal has no presence and nothing means "unknown". Updates to a home host that is down are dropped ([#88](https://github.com/runelink-org/runelink/issues/88)), though clients can still fetch the messages.
 - The full composable data layer ([#32](https://github.com/runelink-org/runelink/issues/32)) **isn't needed.** Signal can't be queried for old messages, so the adapter needs its own database anyway.
 
 ## Phases
 
-The experimental adapter covers phases 2 and 3, apart from attachments, reactions, and telling the phone what was read in Runelink. Typing and changing groups are separate pull requests on top, which can be left out. The live test in phase 1 still has to happen, and could change any of it.
+The experimental adapter covers phases 2 and 3, apart from telling the phone what was read in Runelink. The live test in phase 1 still has to happen, and could change any of it.
 
 1. **Live test:** signal-cli only, with no Runelink code. See the steps below.
 2. **First useful version:** one person, self-run, linked from the terminal. Text both ways in existing one-to-one and group chats, with edits, deletes, replies, disappearing messages, and placeholders for everything else. The group roster is read-only. Needs core items 1 to 5.
-3. **Everyday use:** read state, typing, starting conversations, changing groups, then attachments and reactions once core has them.
+3. **Everyday use:** read state, typing, starting conversations, changing groups, attachments, and reactions.
 4. **Later, each decided separately:** history import, agent access, hosting for others, and calls.
 
 ## Open questions
